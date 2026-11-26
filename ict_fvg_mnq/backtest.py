@@ -60,6 +60,7 @@ class Params:
     tp1_r: float = 1.0
     tp1_pct: float = 50.0
     tp2_r: float = 2.0
+    be_after_tp1: bool = False      # "SL nach TP1 auf Break-even"
 
 
 # ----------------------------------------------------------------------------
@@ -344,6 +345,8 @@ def run(bars, p, trade_from=None, trade_to=None):
                 state = 0
             elif not t1_hit and (pos_qty < n_con if q1 > 0 else (h[i] >= t1_px if s_dir == 1 else lo[i] <= t1_px)):
                 t1_hit = True
+                if p.be_after_tp1 and q2 > 0:
+                    sl_px = e_px        # Stop der Restposition auf den Entry-Preis, ab der nächsten Kerze
 
         if state == 1:
             for z in zones:
@@ -477,13 +480,14 @@ def main():
     ap.add_argument("--warmup-days", type=int, default=10)
     ap.add_argument("--qty", type=int, default=4, help="Feste Kontrakte")
     ap.add_argument("--commission", type=float, default=0.75)
+    ap.add_argument("--be", action="store_true", help="SL nach TP1 auf Break-even")
     ap.add_argument("--instrument", default="USATECHIDXUSD", help="Dukascopy-Instrument (Nasdaq 100)")
     ap.add_argument("--csv", help="eigene 1m-Daten (time,open,high,low,close), z. B. TradingView-Export von MNQ1!")
     ap.add_argument("--download", action="store_true", help="fehlende Dukascopy-Tage laden")
     ap.add_argument("--out", default=str(datasrc.CACHE_DIR / "results_ict"))
     args = ap.parse_args()
 
-    p = Params(qty=args.qty, commission=args.commission)
+    p = Params(qty=args.qty, commission=args.commission, be_after_tp1=args.be)
     start, end = pd.Timestamp(args.start, tz="UTC"), pd.Timestamp(args.end, tz="UTC")
     first = (start - pd.Timedelta(days=args.warmup_days)).date()
     if args.csv:
