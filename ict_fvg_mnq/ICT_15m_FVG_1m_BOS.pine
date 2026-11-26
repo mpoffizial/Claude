@@ -1,0 +1,646 @@
+//@version=6
+strategy("ICT 15m FVG + 1m BOS Strategie [SMT MES]", shorttitle = "15m FVG > 1m BOS Strat", overlay = true, initial_capital = 50000, currency = currency.USD, default_qty_type = strategy.fixed, default_qty_value = 1, commission_type = strategy.commission.cash_per_contract, commission_value = 0.75, slippage = 1, backtest_fill_limits_assumption = 1, margin_long = 0, margin_short = 0, pyramiding = 0, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ════════════════════════════════════════════════════════════════════════════
+//  ICT 15m FVG → 1m BOS/FVG Entry – STRATEGIE  (SMT mit MES als Bonus)
+//
+//  Gleiche Setup-Logik wie der Indikator, aber mit echten Orders:
+//   • Limit-Entry in der 1m-FVG
+//   • TP1 (1R) für den Teilgewinn, TP2 (2R) für den Rest, gemeinsamer Stop-Loss
+//   • optional SL auf Break-even nach TP1
+//
+//  Eigenschaften (im Reiter "Eigenschaften" änderbar):
+//   Startkapital 50'000 USD · Kommission 0.75 USD pro Kontrakt und Seite
+//   (Platzhalter – eigenen Satz eintragen) · Slippage 1 Tick auf Stop-/Market-
+//   Orders · Limit-Orders füllen erst, wenn der Preis 1 Tick durch das Limit läuft.
+//
+//  Hinweis: TradingView zählt jeden Teil-Exit als eigenen Trade (Trefferquote im
+//  Strategy Tester daher verzerrt). Die Tabelle unten rechts wertet pro Setup aus:
+//  R-Multiple (vor Kommission) und Netto-USD (nach Kommission und Slippage).
+//  Auf dem 1-Minuten-Chart von NQ / MNQ verwenden.
+// ════════════════════════════════════════════════════════════════════════════
+
+// ───────────────────────────── Einstellungen ─────────────────────────────
+G_HTF  = "15m – Trend & FVGs"
+G_LTF  = "1m – Einstieg"
+G_TP   = "Stop & Ziele"
+G_SIZE = "Positionsgröße"
+G_SMT  = "SMT (Bonus)"
+G_FLT  = "Filter & Alarme"
+G_VIS  = "Anzeige"
+
+htfTf       = input.timeframe("15", "Höherer Timeframe", group = G_HTF)
+trendMode   = input.string("Struktur", "Trend-Methode", options = ["Struktur", "EMA", "Struktur + EMA"], group = G_HTF, tooltip = "Struktur: bullisch nach 15m-Schluss über dem letzten Swing-Hoch, bärisch nach Schluss unter dem letzten Swing-Tief. EMA: 15m-Schluss über/unter der EMA. Struktur + EMA: beide müssen übereinstimmen, sonst neutral.")
+htfPivLen   = input.int(3, "Swing-Länge 15m", minval = 1, group = G_HTF, tooltip = "Kerzen links und rechts für ein 15m-Swing-Hoch/-Tief.")
+emaLen      = input.int(50, "EMA-Länge", minval = 1, group = G_HTF)
+htfMinTicks = input.int(4, "Min. FVG-Größe 15m (Ticks)", minval = 0, group = G_HTF)
+fvgFilter   = input.string("Nur Trendrichtung", "15m-FVGs zeigen", options = ["Nur Trendrichtung", "Alle"], group = G_HTF, tooltip = "Gehandelt werden immer nur FVGs in Trendrichtung. 'Alle' zeigt Gegentrend-FVGs zusätzlich blass an.")
+invalMode   = input.string("15m-Schlusskurs", "FVG ungültig bei", options = ["15m-Schlusskurs", "1m-Schlusskurs"], group = G_HTF, tooltip = "Eine Bull-FVG ist ungültig, sobald eine Kerze unter ihr schließt (Bear-FVG: über ihr).")
+maxZones    = input.int(30, "Max. aktive 15m-FVGs", minval = 1, maxval = 100, group = G_HTF)
+
+ltfPivLen   = input.int(2, "Swing-Länge 1m", minval = 1, group = G_LTF, tooltip = "Kerzen links und rechts für 1m-Swings (BOS-Level und SMT).")
+bosSrc      = input.string("Schlusskurs", "BOS bestätigt durch", options = ["Schlusskurs", "Docht"], group = G_LTF)
+ltfMinTicks = input.int(0, "Min. FVG-Größe 1m (Ticks)", minval = 0, group = G_LTF)
+bosFvgBars  = input.int(3, "1m-FVG spätestens Kerzen nach BOS", minval = 0, group = G_LTF, tooltip = "Die 1m-FVG muss im Impuls vor dem BOS entstehen oder spätestens so viele Kerzen danach.")
+armTimeout  = input.int(45, "Abbruch nach Kerzen ohne FVG-Kontakt", minval = 1, group = G_LTF)
+entryMode   = input.string("Anfang (proximal)", "Entry in der 1m-FVG", options = ["Anfang (proximal)", "Mitte (CE)", "Ende (distal)"], group = G_LTF)
+pendBars    = input.int(30, "Limit-Order gültig (Kerzen)", minval = 1, group = G_LTF)
+
+slMode      = input.string("Setup-Tief/-Hoch", "SL-Referenz", options = ["Setup-Tief/-Hoch", "Letzter 1m-Swing"], group = G_TP, tooltip = "Setup-Tief/-Hoch: extremster Punkt seit dem Eintritt in die 15m-FVG. Letzter 1m-Swing: letztes bestätigtes 1m-Swing-Tief (Long) bzw. -Hoch (Short) nach diesem Extrem – engerer Stop.")
+slBufTicks  = input.int(2, "SL-Puffer (Ticks)", minval = 0, group = G_TP, tooltip = "Abstand unter dem Tief (Long) bzw. über dem Hoch (Short).")
+maxSlTicks  = input.int(0, "Max. SL (Ticks, 0 = aus)", minval = 0, group = G_TP)
+tp1R        = input.float(1.0, "TP1 (R)", minval = 0.1, step = 0.1, group = G_TP)
+tp1Pct      = input.float(50.0, "Teilgewinn bei TP1 (%)", minval = 0.0, maxval = 100.0, step = 5.0, group = G_TP)
+tp2R        = input.float(2.0, "TP2 (R)", minval = 0.1, step = 0.1, group = G_TP)
+beAfterTp1  = input.bool(false, "SL nach TP1 auf Break-even", group = G_TP)
+
+sizeMode    = input.string("Risiko in USD", "Größe nach", options = ["Risiko in USD", "Feste Kontrakte"], group = G_SIZE, tooltip = "Risiko in USD: Kontrakte = Risiko / (SL-Abstand × Punktwert), abgerundet. Bei nur 1 Kontrakt gibt es keinen Teilgewinn – dann läuft die ganze Position auf TP2.")
+riskUsd     = input.float(200.0, "Risiko pro Trade (USD)", minval = 1.0, step = 25.0, group = G_SIZE)
+fixedQty    = input.int(2, "Feste Kontrakte", minval = 1, group = G_SIZE)
+maxQty      = input.int(20, "Max. Kontrakte", minval = 1, group = G_SIZE)
+
+smtOn       = input.bool(true, "SMT prüfen", group = G_SMT)
+compSym     = input.symbol("CME_MINI:MES1!", "Vergleichssymbol", group = G_SMT)
+smtOnly     = input.bool(false, "Nur Setups mit SMT", group = G_SMT)
+smtMaxDist  = input.int(60, "Max. Abstand der Swings (Kerzen)", minval = 2, group = G_SMT)
+
+useSess     = input.bool(false, "Nur in Session handeln", group = G_FLT)
+sessStr     = input.session("0930-1600", "Session (New-York-Zeit)", group = G_FLT)
+flatSess    = input.bool(true, "Offene Trades bei Session-Ende schließen", group = G_FLT, tooltip = "Nur aktiv, wenn 'Nur in Session handeln' eingeschaltet ist.")
+useDate     = input.bool(false, "Backtest-Zeitraum begrenzen", group = G_FLT, tooltip = "Für In-Sample/Out-of-Sample-Tests: neue Setups nur in diesem Zeitraum.")
+fromDate    = input.time(timestamp("01 Jan 2025 00:00 +0000"), "Von", group = G_FLT)
+toDate      = input.time(timestamp("31 Dec 2030 23:59 +0000"), "Bis", group = G_FLT)
+alertFmt    = input.string("Text", "Alarm-Format", options = ["Text", "JSON"], group = G_FLT, tooltip = "JSON ist praktisch für Webhooks, z. B. für einen Telegram-Bot.")
+alertEarly  = input.bool(false, "Auch Alarm bei FVG-Kontakt und SMT", group = G_FLT)
+
+showStruct  = input.bool(true, "15m-Swing-Level", group = G_VIS)
+showBg      = input.bool(false, "Hintergrund nach 15m-Trend", group = G_VIS)
+showSmt     = input.bool(true, "SMT-Divergenzen einzeichnen", group = G_VIS)
+showSkip    = input.bool(true, "Verworfene Setups markieren", group = G_VIS)
+showStatus  = input.bool(true, "Status-Tabelle", group = G_VIS)
+showStats   = input.bool(true, "Auswertungs-Tabelle", group = G_VIS)
+cBullZone   = input.color(color.new(color.teal, 85), "15m Bull-FVG", group = G_VIS)
+cBearZone   = input.color(color.new(color.red, 85), "15m Bear-FVG", group = G_VIS)
+cLtfFvg     = input.color(color.new(color.orange, 70), "1m-FVG", group = G_VIS)
+cRisk       = input.color(color.new(color.red, 80), "Risiko", group = G_VIS)
+cReward     = input.color(color.new(color.green, 80), "Ziel", group = G_VIS)
+cSmt        = input.color(color.fuchsia, "SMT", group = G_VIS)
+cBos        = input.color(color.gray, "BOS", group = G_VIS)
+
+// ───────────────────────────── Konstanten ─────────────────────────────
+float  TICK      = syminfo.mintick
+float  htfMinGap = htfMinTicks * TICK
+float  ltfMinGap = ltfMinTicks * TICK
+float  slBuf     = slBufTicks * TICK
+float  maxSl     = maxSlTicks * TICK
+float  pPart     = tp1Pct / 100.0
+color  cDead     = color.new(color.gray, 92)
+color  cUsed     = color.new(color.blue, 88)
+string compShort = str.contains(compSym, ":") ? array.last(str.split(compSym, ":")) : compSym
+
+// ───────────────────────────── 15m-Daten ─────────────────────────────
+// Läuft im 15m-Kontext. Rückgabe = Werte der letzten ABGESCHLOSSENEN 15m-Kerze.
+f_htf(int pLen, int eLen, float minGap) =>
+    float ph = ta.pivothigh(high, pLen, pLen)
+    float pl = ta.pivotlow(low, pLen, pLen)
+    var float swH = na
+    var float swL = na
+    var int   trS = 0
+    if not na(ph)
+        swH := ph
+    if not na(pl)
+        swL := pl
+    if not na(swH) and close > swH
+        trS := 1
+        swH := na
+    if not na(swL) and close < swL
+        trS := -1
+        swL := na
+    float emaV = ta.ema(close, eLen)
+    int   trE  = close > emaV ? 1 : close < emaV ? -1 : 0
+    bool  bull = low > high[2] and low - high[2] >= minGap
+    bool  bear = high < low[2] and low[2] - high >= minGap
+    [trS[1], trE[1], bull[1], bear[1], low[1], high[3], low[3], high[1], time[3], time[1], close[1], swH[1], swL[1]]
+
+[hTrS, hTrE, hBull, hBear, hBullTop, hBullBot, hBearTop, hBearBot, hFvgT, hBarT, hClose, hSwH, hSwL] = request.security(syminfo.tickerid, htfTf, f_htf(htfPivLen, emaLen, htfMinGap), lookahead = barmerge.lookahead_on)
+
+int  trendS = nz(hTrS)
+int  trendE = nz(hTrE)
+int  trend  = trendMode == "EMA" ? trendE : trendMode == "Struktur + EMA" ? (trendS == trendE ? trendS : 0) : trendS
+bool flip   = trend != nz(trend[1])
+bool newHtf = not na(hBarT) and (na(hBarT[1]) or hBarT != hBarT[1])
+
+// ───────────────────────────── 1m-Daten ─────────────────────────────
+float ph1   = ta.pivothigh(high, ltfPivLen, ltfPivLen)
+float pl1   = ta.pivotlow(low, ltfPivLen, ltfPivLen)
+bool  lBull = low > high[2] and low - high[2] >= ltfMinGap
+bool  lBear = high < low[2] and low[2] - high >= ltfMinGap
+
+[cH, cL] = request.security(compSym, timeframe.period, [high, low])
+float cHWin = ta.highest(cH, 2 * ltfPivLen + 1)
+float cLWin = ta.lowest(cL, 2 * ltfPivLen + 1)
+
+bool sessOk = not useSess or not na(time(timeframe.period, sessStr, "America/New_York"))
+bool inDate = not useDate or (time >= fromDate and time <= toDate)
+bool tfOk   = timeframe.in_seconds(timeframe.period) < timeframe.in_seconds(htfTf)
+
+// ───────────────────────────── Zustand ─────────────────────────────
+type Zone
+    float top
+    float bot
+    int   dir
+    box   bx
+    bool  hit     = false
+    bool  touched = false
+    bool  vis     = true
+
+var array<Zone> zones = array.new<Zone>()
+
+// letzte zwei bestätigte 1m-Swings (A = vorletzter, B = letzter), "c" = Vergleichssymbol
+var float phA    = na
+var float phAc   = na
+var int   phAbar = na
+var int   phAt   = na
+var float phB    = na
+var float phBc   = na
+var int   phBbar = na
+var int   phBt   = na
+var float plA    = na
+var float plAc   = na
+var int   plAbar = na
+var int   plAt   = na
+var float plB    = na
+var float plBc   = na
+var int   plBbar = na
+var int   plBt   = na
+
+// Setup-Automat: 0 = warten, 1 = in 15m-FVG, 2 = Limit-Order offen, 3 = Position offen
+var int   state     = 0
+var int   sDir      = 0
+var int   armBar    = na
+var int   zoneBar   = na
+var float ext       = na
+var int   extBar    = na
+var bool  smt       = false
+var bool  bos       = false
+var int   bosBar    = na
+var float bosLvl    = na
+var int   bosLvlBar = na
+var int   bosLvlT   = na
+var int   bosT      = na
+var int   blockBar  = -1
+var float lfTop     = na
+var float lfBot     = na
+var int   lfBar     = na
+var int   lfT       = na
+
+// Trade
+var float  ePx     = na
+var float  slPx    = na
+var float  curSl   = na
+var float  t1Px    = na
+var float  t2Px    = na
+var float  riskPts = na
+var bool   t1Hit   = false
+var bool   trSmt   = false
+var int    pendBar = na
+var int    nCon    = 0
+var int    q1      = 0
+var int    q2      = 0
+var int    ctBase  = 0
+var string idE     = "Long"
+var string idT1    = "L-TP1"
+var string idT2    = "L-TP2"
+var string sTip    = ""
+var box    rBox    = na
+var box    gBox    = na
+var box    lfBox   = na
+var line   t1Ln    = na
+var label  sLbl    = na
+
+// Auswertung pro Setup: Index 0 = alle, 1 = mit SMT, 2 = ohne SMT
+var array<int>   stN   = array.from(0, 0, 0)
+var array<int>   stT1  = array.from(0, 0, 0)
+var array<int>   stT2  = array.from(0, 0, 0)
+var array<float> stR   = array.from(0.0, 0.0, 0.0)
+var array<float> stUsd = array.from(0.0, 0.0, 0.0)
+var int nSetups = 0
+var int nMissed = 0
+
+// ───────────────────────────── Funktionen ─────────────────────────────
+f_zoneVis(int d) =>
+    d == trend or fvgFilter == "Alle"
+
+f_zoneCol(int d) =>
+    color base = d == 1 ? cBullZone : cBearZone
+    d == trend ? base : fvgFilter == "Alle" ? color.new(base, 96) : color.new(base, 100)
+
+f_newZone(float top, float bot, int d, int t) =>
+    color c = f_zoneCol(d)
+    box b = box.new(t, top, time, bot, xloc = xloc.bar_time, border_color = c, bgcolor = c, text = "15m FVG", text_size = size.tiny, text_color = f_zoneVis(d) ? color.new(color.gray, 30) : color.new(color.gray, 100), text_halign = text.align_right, text_valign = text.align_bottom)
+    Zone.new(top, bot, d, b, false, false, f_zoneVis(d))
+
+method paint(Zone this) =>
+    this.vis := f_zoneVis(this.dir)
+    color c = f_zoneCol(this.dir)
+    this.bx.set_bgcolor(c)
+    this.bx.set_border_color(c)
+    this.bx.set_text_color(this.vis ? color.new(color.gray, 30) : color.new(color.gray, 100))
+
+method retire(Zone this, color c) =>
+    if this.vis
+        this.bx.set_right(time)
+        this.bx.set_bgcolor(c)
+        this.bx.set_border_color(c)
+        this.bx.set_text_color(color.new(color.gray, 75))
+    else
+        this.bx.delete()
+
+f_add(int i, float r, bool h1, bool h2, float usd) =>
+    stN.set(i, stN.get(i) + 1)
+    stT1.set(i, stT1.get(i) + (h1 ? 1 : 0))
+    stT2.set(i, stT2.get(i) + (h2 ? 1 : 0))
+    stR.set(i, stR.get(i) + r)
+    stUsd.set(i, stUsd.get(i) + usd)
+
+f_markHits() =>
+    for z in zones
+        if z.hit
+            z.touched := true
+
+f_resetTouched() =>
+    for z in zones
+        z.touched := false
+
+f_anyTouched(int d) =>
+    bool res = false
+    for z in zones
+        if z.touched and z.dir == d
+            res := true
+    res
+
+f_consume(int d) =>
+    int n = zones.size()
+    if n > 0
+        for i = n - 1 to 0
+            Zone z = zones.get(i)
+            if z.touched and z.dir == d
+                z.retire(cUsed)
+                zones.remove(i)
+
+// Ergebnis eines Setups aus den echten Fills (alle Teil-Exits seit fromIdx)
+f_result(int fromIdx) =>
+    float sumPx  = 0.0
+    float sumUsd = 0.0
+    float qTot   = 0.0
+    bool  h1     = false
+    bool  h2     = false
+    int   last   = strategy.closedtrades - 1
+    if last >= fromIdx
+        for i = fromIdx to last
+            float sz = strategy.closedtrades.size(i)
+            float ex = strategy.closedtrades.exit_price(i)
+            float mv = (ex - strategy.closedtrades.entry_price(i)) * sz
+            sumPx  += mv
+            sumUsd += mv * syminfo.pointvalue - strategy.closedtrades.commission(i)
+            qTot   += math.abs(sz)
+            h1     := h1 or (sz > 0 ? ex >= t1Px : ex <= t1Px)
+            h2     := h2 or (sz > 0 ? ex >= t2Px : ex <= t2Px)
+    [sumPx, sumUsd, qTot, h1, h2]
+
+f_num(float x) =>
+    na(x) ? "null" : str.tostring(x, format.mintick)
+
+f_alert(string evt, string txt, float r, bool withLv) =>
+    string side = sDir == 1 ? "long" : "short"
+    string msg  = alertFmt == "JSON" ? '{"symbol":"' + syminfo.ticker + '","event":"' + evt + '","side":"' + side + '","qty":' + (withLv ? str.tostring(nCon) : "null") + ',"entry":' + (withLv ? f_num(ePx) : "null") + ',"sl":' + (withLv ? f_num(curSl) : "null") + ',"tp1":' + (withLv ? f_num(t1Px) : "null") + ',"tp2":' + (withLv ? f_num(t2Px) : "null") + ',"smt":' + ((withLv ? trSmt : smt) ? "true" : "false") + ',"r":' + (na(r) ? "null" : str.tostring(r, "#.##")) + ',"info":"' + txt + '"}' : syminfo.ticker + " " + (sDir == 1 ? "LONG" : "SHORT") + " – " + txt
+    alert(msg, alert.freq_all)   // Logik läuft nur bei Kerzenschluss → jedes Ereignis genau einmal
+
+// ═════════════════════ Hauptlogik (nur bei Kerzenschluss) ═════════════════════
+if barstate.isconfirmed
+    // ── 1m-Swings & SMT ─────────────────────────────────────────────────────
+    bool smtBull = false
+    bool smtBear = false
+    if not na(ph1)
+        phA    := phB
+        phAc   := phBc
+        phAbar := phBbar
+        phAt   := phBt
+        phB    := ph1
+        phBc   := cHWin
+        phBbar := bar_index - ltfPivLen
+        phBt   := time[ltfPivLen]
+        if smtOn and not na(phA) and not na(phAc) and not na(phBc) and phBbar - phAbar <= smtMaxDist
+            smtBear := (phB > phA and phBc < phAc) or (phB < phA and phBc > phAc)
+    if not na(pl1)
+        plA    := plB
+        plAc   := plBc
+        plAbar := plBbar
+        plAt   := plBt
+        plB    := pl1
+        plBc   := cLWin
+        plBbar := bar_index - ltfPivLen
+        plBt   := time[ltfPivLen]
+        if smtOn and not na(plA) and not na(plAc) and not na(plBc) and plBbar - plAbar <= smtMaxDist
+            smtBull := (plB < plA and plBc > plAc) or (plB > plA and plBc < plAc)
+
+    // ── 15m-FVGs: Invalidierung, Trendwechsel, neue FVGs ────────────────────
+    if newHtf
+        if invalMode == "15m-Schlusskurs" and zones.size() > 0
+            for i = zones.size() - 1 to 0
+                Zone z = zones.get(i)
+                if (z.dir == 1 and hClose < z.bot) or (z.dir == -1 and hClose > z.top)
+                    z.retire(cDead)
+                    zones.remove(i)
+        if flip
+            for z in zones
+                z.paint()
+        if hBull
+            zones.push(f_newZone(hBullTop, hBullBot, 1, hFvgT))
+        if hBear
+            zones.push(f_newZone(hBearTop, hBearBot, -1, hFvgT))
+        while zones.size() > maxZones
+            Zone old = zones.shift()
+            old.retire(cDead)
+
+    // ── 15m-FVGs pflegen: 1m-Invalidierung, verlängern, Kontakt prüfen ─────
+    bool inZone = false
+    int  zCount = zones.size()
+    if zCount > 0
+        for i = zCount - 1 to 0
+            Zone z = zones.get(i)
+            bool dead = invalMode == "1m-Schlusskurs" and ((z.dir == 1 and close < z.bot) or (z.dir == -1 and close > z.top))
+            if dead
+                z.retire(cDead)
+                zones.remove(i)
+            else
+                z.bx.set_right(time)
+                z.hit := z.dir == trend and low <= z.top and high >= z.bot
+                inZone := inZone or z.hit
+
+    // ── Offene Limit-Order: gefüllt oder stornieren? ───────────────────────
+    if state == 2
+        if strategy.position_size != 0 or strategy.closedtrades > ctBase
+            state := 3
+            rBox.set_bgcolor(cRisk)
+            gBox.set_bgcolor(cReward)
+            lfBox.set_right(time)
+            float fillPx = strategy.position_size != 0 ? strategy.position_avg_price : ePx
+            f_alert("fill", "gefüllt @ " + str.tostring(fillPx, format.mintick) + " (" + str.tostring(nCon) + " Kontrakte)", na, true)
+        else
+            bool ran     = sDir == 1 ? high >= t1Px : low <= t1Px
+            bool expired = bar_index - pendBar >= pendBars
+            if ran or expired or trend != sDir or not sessOk
+                strategy.cancel(idE)
+                strategy.cancel(idT1)
+                strategy.cancel(idT2)
+                state   := 0
+                nMissed += 1
+                string why = ran ? "TP1 ohne Fill erreicht" : expired ? "Limit abgelaufen" : trend != sDir ? "15m-Trendwechsel" : "Session-Ende"
+                color  g   = color.new(color.gray, 92)
+                rBox.set_right(time)
+                gBox.set_right(time)
+                rBox.set_bgcolor(g)
+                gBox.set_bgcolor(g)
+                rBox.set_border_color(g)
+                gBox.set_border_color(g)
+                t1Ln.set_x2(time)
+                t1Ln.set_color(color.new(color.gray, 60))
+                lfBox.set_right(time)
+                sLbl.set_text(sLbl.get_text() + " ✗")
+                sLbl.set_color(color.new(color.gray, 30))
+                sLbl.set_tooltip(sTip + "\n✗ Nicht gefüllt: " + why)
+                f_alert("cancel", "Limit storniert: " + why, na, true)
+            else
+                rBox.set_right(time)
+                gBox.set_right(time)
+                t1Ln.set_x2(time)
+                lfBox.set_right(time)
+
+    // ── Offene Position: TP1, Break-even, Abschluss ────────────────────────
+    if state == 3
+        float posAbs = math.abs(strategy.position_size)
+        if posAbs == 0
+            strategy.cancel(idT1)
+            strategy.cancel(idT2)
+            [sumPx, sumUsd, qTot, h1r, h2r] = f_result(ctBase)
+            float  r    = qTot > 0 ? sumPx / (riskPts * qTot) : 0.0
+            bool   h1   = t1Hit or h1r
+            f_add(0, r, h1, h2r, sumUsd)
+            f_add(trSmt ? 1 : 2, r, h1, h2r, sumUsd)
+            rBox.set_right(time)
+            gBox.set_right(time)
+            t1Ln.set_x2(time)
+            string rTxt = (r > 0 ? "+" : "") + str.tostring(r, "#.##") + "R"
+            color  rCol = r > 0 ? color.new(color.teal, 20) : r < 0 ? color.new(color.red, 20) : color.new(color.gray, 20)
+            float  yLbl = strategy.closedtrades > 0 ? strategy.closedtrades.exit_price(strategy.closedtrades - 1) : close
+            string info = "TP1 " + (h1 ? "✓" : "✗") + " | TP2 " + (h2r ? "✓" : "✗") + " | Netto " + str.tostring(sumUsd, "#") + " USD"
+            label.new(time, yLbl, rTxt, xloc = xloc.bar_time, style = label.style_label_left, color = rCol, textcolor = color.white, size = size.tiny, tooltip = info)
+            f_alert("exit", "geschlossen: " + rTxt + " | " + info, r, true)
+            state := 0
+        else
+            if not t1Hit and (q1 > 0 ? posAbs < nCon : (sDir == 1 ? high >= t1Px : low <= t1Px))
+                t1Hit := true
+                label.new(time, t1Px, "TP1", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.green, 30), textcolor = color.white, size = size.tiny)
+                if beAfterTp1 and q2 > 0
+                    curSl := ePx
+                    strategy.exit(idT2, from_entry = idE, qty = q2, limit = t2Px, stop = ePx, comment_profit = "TP2", comment_loss = "BE")
+                f_alert("tp1", "TP1 erreicht" + (q1 > 0 ? ", " + str.tostring(q1) + " Kontrakte geschlossen" : "") + (beAfterTp1 ? ", SL auf Break-even" : ""), na, true)
+            if useSess and flatSess and not sessOk
+                strategy.close_all(comment = "Session-Ende")
+            rBox.set_right(time)
+            gBox.set_right(time)
+            t1Ln.set_x2(time)
+
+    // ── In der 15m-FVG: warten auf 1m-BOS mit 1m-FVG ───────────────────────
+    if state == 1
+        f_markHits()
+        if inZone
+            zoneBar := bar_index
+        if trend != sDir or not f_anyTouched(sDir) or bar_index - zoneBar > armTimeout
+            state := 0
+            f_resetTouched()
+        else
+            // neues Extrem im Setup → Struktur neu bewerten
+            float xNow = sDir == 1 ? low : high
+            if sDir == 1 ? xNow < ext : xNow > ext
+                ext      := xNow
+                extBar   := bar_index
+                bos      := false
+                blockBar := -1
+                smt      := false
+                lfTop    := na
+                lfBot    := na
+                lfBar    := na
+            // SMT mit dem Vergleichssymbol (Bonus)
+            bool smtHere = sDir == 1 ? smtBull and plBbar >= armBar : smtBear and phBbar >= armBar
+            if smtHere
+                smt := true
+                if showSmt
+                    float yA = sDir == 1 ? plA : phA
+                    float yB = sDir == 1 ? plB : phB
+                    int   tA = sDir == 1 ? plAt : phAt
+                    int   tB = sDir == 1 ? plBt : phBt
+                    line.new(tA, yA, tB, yB, xloc = xloc.bar_time, color = cSmt, width = 2)
+                    label.new(tB, yB, "SMT", xloc = xloc.bar_time, style = sDir == 1 ? label.style_label_up : label.style_label_down, color = cSmt, textcolor = color.white, size = size.tiny, tooltip = "SMT-Divergenz mit " + compShort + " (Bonus ★)")
+                if alertEarly
+                    f_alert("smt", "SMT-Divergenz mit " + compShort + " in der 15m-FVG", na, false)
+            // 1m-FVG im Impuls (nach dem Extrem) erfassen bzw. verwerfen
+            if not na(lfTop) and (sDir == 1 ? close < lfBot : close > lfTop)
+                lfTop := na
+                lfBot := na
+                lfBar := na
+            if (sDir == 1 ? lBull : lBear) and bar_index - 2 >= extBar
+                lfTop := sDir == 1 ? low : low[2]
+                lfBot := sDir == 1 ? high[2] : high
+                lfBar := bar_index
+                lfT   := time[2]
+            // Break of Structure: Schluss über letztem 1m-Swing-Hoch (Long) / unter letztem Swing-Tief (Short)
+            float lvl    = sDir == 1 ? phB : plB
+            int   lvlBar = sDir == 1 ? phBbar : plBbar
+            if not bos and not na(lvl) and lvlBar > blockBar and (sDir == 1 ? lvl > ext : lvl < ext)
+                bool brk = bosSrc == "Schlusskurs" ? (sDir == 1 ? close > lvl : close < lvl) : (sDir == 1 ? high > lvl : low < lvl)
+                if brk
+                    bos       := true
+                    bosBar    := bar_index
+                    bosLvl    := lvl
+                    bosLvlBar := lvlBar
+                    bosLvlT   := sDir == 1 ? phBt : plBt
+                    bosT      := time
+            // Setup: BOS + 1m-FVG → Limit-Order in der FVG
+            if bos and not na(lfTop) and lfBar <= bosBar + bosFvgBars
+                float ent    = entryMode == "Mitte (CE)" ? math.round_to_mintick((lfTop + lfBot) / 2) : entryMode == "Ende (distal)" ? (sDir == 1 ? lfBot : lfTop) : (sDir == 1 ? lfTop : lfBot)
+                float refSw  = sDir == 1 ? plB : phB
+                int   refBar = sDir == 1 ? plBbar : phBbar
+                bool  swOk   = slMode == "Letzter 1m-Swing" and not na(refSw) and refBar >= extBar and (sDir == 1 ? refSw < ent : refSw > ent)
+                float stp    = (swOk ? refSw : ext) - sDir * slBuf
+                float rk     = (ent - stp) * sDir
+                float tp1    = math.round_to_mintick(ent + sDir * rk * tp1R)
+                float tp2    = math.round_to_mintick(ent + sDir * rk * tp2R)
+                float perC   = rk * syminfo.pointvalue
+                int   qCalc  = sizeMode == "Feste Kontrakte" ? fixedQty : perC > 0 ? math.floor(riskUsd / perC) : 0
+                int   qn     = math.min(qCalc, maxQty)
+                string skip  = rk <= 0 ? "ungültiges Risiko" : smtOnly and not smt ? "kein SMT" : maxSl > 0 and rk > maxSl ? "SL zu groß" : not sessOk ? "außerhalb der Session" : not inDate ? "außerhalb des Zeitraums" : (sDir == 1 ? close >= tp1 : close <= tp1) ? "TP1 schon erreicht" : qn < 1 ? "Risiko zu klein für 1 Kontrakt" : ""
+                if skip == ""
+                    state   := 2
+                    ePx     := ent
+                    slPx    := stp
+                    curSl   := stp
+                    riskPts := rk
+                    t1Px    := tp1
+                    t2Px    := tp2
+                    t1Hit   := false
+                    trSmt   := smt
+                    pendBar := bar_index
+                    nCon    := qn
+                    q1      := math.min(qn, math.floor(qn * pPart))
+                    q2      := qn - q1
+                    idE     := sDir == 1 ? "Long" : "Short"
+                    idT1    := sDir == 1 ? "L-TP1" : "S-TP1"
+                    idT2    := sDir == 1 ? "L-TP2" : "S-TP2"
+                    ctBase  := strategy.closedtrades
+                    nSetups += 1
+                    f_consume(sDir)
+                    // Orders: Limit-Entry + TP1 (Teilgewinn) + TP2 (Rest), beide mit demselben Stop
+                    strategy.entry(idE, sDir == 1 ? strategy.long : strategy.short, qty = qn, limit = ePx, comment = idE + (trSmt ? " ★" : ""))
+                    if q1 > 0
+                        strategy.exit(idT1, from_entry = idE, qty = q1, limit = t1Px, stop = slPx, comment_profit = "TP1", comment_loss = "SL")
+                    if q2 > 0
+                        strategy.exit(idT2, from_entry = idE, qty = q2, limit = t2Px, stop = slPx, comment_profit = "TP2", comment_loss = "SL")
+                    // Zeichnen
+                    string dTxt = sDir == 1 ? "LONG" : "SHORT"
+                    line.new(bosLvlT, bosLvl, bosT, bosLvl, xloc = xloc.bar_time, color = cBos, style = line.style_dashed)
+                    label.new(bosT, bosLvl, "BOS", xloc = xloc.bar_time, style = sDir == 1 ? label.style_label_down : label.style_label_up, color = color.new(color.black, 100), textcolor = cBos, size = size.tiny)
+                    lfBox := box.new(lfT, lfTop, time, lfBot, xloc = xloc.bar_time, border_color = cLtfFvg, bgcolor = cLtfFvg)
+                    rBox  := box.new(time, math.max(ePx, slPx), time, math.min(ePx, slPx), xloc = xloc.bar_time, border_color = cRisk, bgcolor = color.new(cRisk, 93))
+                    gBox  := box.new(time, math.max(ePx, t2Px), time, math.min(ePx, t2Px), xloc = xloc.bar_time, border_color = cReward, bgcolor = color.new(cReward, 93))
+                    t1Ln  := line.new(time, t1Px, time, t1Px, xloc = xloc.bar_time, color = color.green, style = line.style_dotted)
+                    sTip  := dTxt + (trSmt ? "  ★ SMT mit " + compShort : "") + "\nEntry: " + str.tostring(ePx, format.mintick) + "\nSL: " + str.tostring(slPx, format.mintick) + "  (" + str.tostring(rk / TICK, "#") + " Ticks)" + "\nTP1 (" + str.tostring(tp1R) + "R): " + str.tostring(t1Px, format.mintick) + "\nTP2 (" + str.tostring(tp2R) + "R): " + str.tostring(t2Px, format.mintick) + "\nKontrakte: " + str.tostring(qn) + (q1 > 0 ? " (TP1: " + str.tostring(q1) + ", TP2: " + str.tostring(q2) + ")" : " (alles auf TP" + (q2 > 0 ? "2" : "1") + ")")
+                    sLbl  := label.new(time, slPx, dTxt + (trSmt ? " ★" : ""), xloc = xloc.bar_time, style = sDir == 1 ? label.style_label_up : label.style_label_down, color = sDir == 1 ? color.new(color.teal, 10) : color.new(color.red, 10), textcolor = color.white, size = size.small, tooltip = sTip)
+                    f_alert("setup", "Setup" + (trSmt ? " ★SMT" : "") + " | Limit " + str.tostring(ePx, format.mintick) + " | SL " + str.tostring(slPx, format.mintick) + " | TP1 " + str.tostring(t1Px, format.mintick) + " | TP2 " + str.tostring(t2Px, format.mintick) + " | " + str.tostring(qn) + " Kontrakte", na, true)
+                else
+                    if showSkip
+                        label.new(time, sDir == 1 ? low : high, "✗", xloc = xloc.bar_time, style = sDir == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.gray, 40), textcolor = color.white, size = size.tiny, tooltip = "Setup verworfen: " + skip)
+                    state := 0
+                    f_resetTouched()
+            else if bos and bar_index >= bosBar + bosFvgBars
+                // BOS ohne 1m-FVG → verwerfen, nächster BOS muss ein neueres Swing-Level brechen
+                bos      := false
+                blockBar := bosLvlBar
+
+    // ── Warten: Preis läuft in eine 15m-FVG in Trendrichtung ───────────────
+    if state == 0 and inZone and sessOk and inDate
+        state    := 1
+        sDir     := trend
+        armBar   := bar_index
+        zoneBar  := bar_index
+        ext      := sDir == 1 ? low : high
+        extBar   := bar_index
+        smt      := false
+        bos      := false
+        blockBar := -1
+        lfTop    := na
+        lfBot    := na
+        lfBar    := na
+        f_markHits()
+        if alertEarly
+            f_alert("zone", "Preis in 15m-FVG – warte auf 1m-BOS", na, false)
+
+// ═════════════════════════════ Plots ═════════════════════════════
+plot(showStruct ? hSwH : na, "15m Swing-Hoch", color = color.new(color.gray, 35), style = plot.style_steplinebr)
+plot(showStruct ? hSwL : na, "15m Swing-Tief", color = color.new(color.gray, 35), style = plot.style_steplinebr)
+plotshape(flip and trend == 1, "15m-Trend bullisch", style = shape.triangleup, location = location.belowbar, color = color.teal, size = size.tiny, text = "15m", textcolor = color.teal)
+plotshape(flip and trend == -1, "15m-Trend bärisch", style = shape.triangledown, location = location.abovebar, color = color.red, size = size.tiny, text = "15m", textcolor = color.red)
+bgcolor(showBg ? (trend == 1 ? color.new(color.teal, 94) : trend == -1 ? color.new(color.red, 94) : na) : na, title = "15m-Trend Hintergrund")
+
+// ═════════════════════════════ Tabellen ═════════════════════════════
+var table tStat = table.new(position.top_right, 2, 4, bgcolor = color.new(#131722, 15), border_color = color.new(color.gray, 75), border_width = 1)
+var table tPerf = table.new(position.bottom_right, 7, 5, bgcolor = color.new(#131722, 15), border_color = color.new(color.gray, 75), border_width = 1)
+
+f_cell(table t, int c, int r, string s, color tc) =>
+    t.cell(c, r, s, text_color = tc, text_size = size.small, text_halign = text.align_left)
+
+if barstate.islast and showStatus
+    string trTxt = trend == 1 ? "Bullisch ▲" : trend == -1 ? "Bärisch ▼" : "Neutral"
+    color  trCol = trend == 1 ? color.teal : trend == -1 ? color.red : color.gray
+    string stTxt = switch state
+        0 => "Warte auf Preis in 15m-FVG"
+        1 => bos ? "BOS ✓ – warte auf 1m-FVG" : "In 15m-FVG – warte auf 1m-BOS"
+        2 => "Limit " + (sDir == 1 ? "Long" : "Short") + " @ " + str.tostring(ePx, format.mintick) + " (" + str.tostring(nCon) + " Kontr.)"
+        => (sDir == 1 ? "Long" : "Short") + " offen" + (t1Hit ? " – TP1 ✓" : "")
+    bool smtNow = state == 1 ? smt : state >= 2 ? trSmt : false
+    f_cell(tStat, 0, 0, "15m-Trend", color.silver)
+    f_cell(tStat, 1, 0, trTxt, trCol)
+    f_cell(tStat, 0, 1, "Status", color.silver)
+    f_cell(tStat, 1, 1, stTxt, color.white)
+    f_cell(tStat, 0, 2, "SMT " + compShort, color.silver)
+    f_cell(tStat, 1, 2, smtNow ? "✓ Bonus ★" : "–", smtNow ? cSmt : color.gray)
+    f_cell(tStat, 0, 3, "Chart", color.silver)
+    f_cell(tStat, 1, 3, tfOk ? (timeframe.period == "1" ? "1m ✓" : timeframe.period + " – empfohlen: 1m") : "⚠ TF muss kleiner als " + htfTf + " sein", tfOk ? color.white : color.orange)
+
+if barstate.islast and showStats
+    f_cell(tPerf, 0, 0, "pro Setup", color.silver)
+    f_cell(tPerf, 1, 0, "Trades", color.silver)
+    f_cell(tPerf, 2, 0, "TP1 %", color.silver)
+    f_cell(tPerf, 3, 0, "TP2 %", color.silver)
+    f_cell(tPerf, 4, 0, "Ø R", color.silver)
+    f_cell(tPerf, 5, 0, "Σ R", color.silver)
+    f_cell(tPerf, 6, 0, "Netto USD", color.silver)
+    for i = 0 to 2
+        int   n  = stN.get(i)
+        float sr = stR.get(i)
+        float su = stUsd.get(i)
+        f_cell(tPerf, 0, i + 1, i == 0 ? "Alle" : i == 1 ? "mit SMT ★" : "ohne SMT", color.silver)
+        f_cell(tPerf, 1, i + 1, str.tostring(n), color.white)
+        f_cell(tPerf, 2, i + 1, n > 0 ? str.tostring(100.0 * stT1.get(i) / n, "#") + "%" : "–", color.white)
+        f_cell(tPerf, 3, i + 1, n > 0 ? str.tostring(100.0 * stT2.get(i) / n, "#") + "%" : "–", color.white)
+        f_cell(tPerf, 4, i + 1, n > 0 ? str.tostring(sr / n, "#.##") : "–", color.white)
+        f_cell(tPerf, 5, i + 1, (sr > 0 ? "+" : "") + str.tostring(sr, "#.#"), sr > 0 ? color.teal : sr < 0 ? color.red : color.gray)
+        f_cell(tPerf, 6, i + 1, (su > 0 ? "+" : "") + str.tostring(su, "#"), su > 0 ? color.teal : su < 0 ? color.red : color.gray)
+    float pf = strategy.grossloss > 0 ? strategy.grossprofit / strategy.grossloss : na
+    f_cell(tPerf, 0, 4, "Profit-Faktor", color.silver)
+    f_cell(tPerf, 1, 4, na(pf) ? "–" : str.tostring(pf, "#.##"), color.white)
+    f_cell(tPerf, 2, 4, "Max DD", color.silver)
+    f_cell(tPerf, 3, 4, str.tostring(strategy.max_drawdown, "#") + " USD", color.white)
+    f_cell(tPerf, 4, 4, "verfallen", color.silver)
+    f_cell(tPerf, 5, 4, str.tostring(nMissed) + " / " + str.tostring(nSetups), color.white)
