@@ -164,8 +164,13 @@ class Zone:
         self.hit = self.touched = False
 
 
-def run(bars, p):
+def run(bars, p, trade_from=None, trade_to=None):
+    """trade_from/trade_to: wie "Backtest-Zeitraum begrenzen" – neue Setups nur
+    in diesem Zeitraum, die Kurshistorie davor dient nur dem Warm-up."""
     t = bars.index
+    t_ns = t.as_unit("ns").asi8
+    lo_ns = -2**62 if trade_from is None else trade_from.value
+    hi_ns = 2**62 if trade_to is None else trade_to.value
     o, h, lo, c = (bars[k].to_numpy(float) for k in ("open", "high", "low", "close"))
     n = len(bars)
     tick, pv = p.tick, p.point_value
@@ -293,6 +298,7 @@ def run(bars, p):
 
         # ---- Skript bei Kerzenschluss
         trend = int(h_tr[i])
+        in_date = lo_ns <= t_ns[i] <= hi_ns
         if not math.isnan(ph1[i]):
             ph_b, ph_bbar = ph1[i], i - p.ltf_piv
         if not math.isnan(pl1[i]):
@@ -381,6 +387,8 @@ def run(bars, p):
                         skip = "ungültiges Risiko"
                     elif p.max_sl_ticks > 0 and rk > p.max_sl_ticks * tick:
                         skip = "SL zu gross"
+                    elif not in_date:
+                        skip = "ausserhalb des Zeitraums"
                     elif c[i] >= tp1 if s_dir == 1 else c[i] <= tp1:
                         skip = "TP1 schon erreicht"
                     else:
@@ -404,7 +412,7 @@ def run(bars, p):
                 elif bos and i >= bos_bar + p.bos_fvg_bars:
                     bos, block_bar = False, bos_lvl_bar
 
-        if state == 0 and in_zone:
+        if state == 0 and in_zone and in_date:
             state, s_dir = 1, trend
             zone_bar, ext, ext_bar = i, (lo[i] if trend == 1 else h[i]), i
             bos, block_bar = False, -1
@@ -487,7 +495,7 @@ def main():
     bars = bars[(bars.index >= pd.Timestamp(first, tz="UTC")) & (bars.index < end)]
     print(f"1m-Kerzen: {len(bars):,} von {bars.index[0]:%d.%m.%Y %H:%M} bis {bars.index[-1]:%d.%m.%Y %H:%M} UTC")
 
-    setups, closed, eq, eq_low, missed = run(bars, p)
+    setups, closed, eq, eq_low, missed = run(bars, p, start, end)
     stats, done = report(setups, closed, eq, eq_low, missed, p, start, end)
     print(f"\n=== ICT 15m FVG + 1m BOS | {p.qty} MNQ | {start:%d.%m.%Y} – {end:%d.%m.%Y} ===")
     for k, v in stats.items():
