@@ -642,4 +642,12 @@
       items: [['schulterdruecken', 'r', 12], ['rudern', 'r', 12], ['bizepscurls', 'r', 12], ['seitheben', 'r', 12], ['kniebeuge', 'r', 15]]
     }
   ];
+
+  // KI-Videos (ohne Ton, nahtlos geloopt). bg = Hintergrundfarbe oben/unten, damit die Bühne randlos wirkt.
+  FW.videos = {
+    ausfallschritt: { src: 'videos/ausfallschritt.mp4', poster: 'videos/ausfallschritt.jpg', bg: ['#aaa397', '#c6c4bf'] },
+    burpees: { src: 'videos/burpees.mp4', poster: 'videos/burpees.jpg', bg: ['#bab8b1', '#cac9c3'] },
+    hampelmann: { src: 'videos/hampelmann.mp4', poster: 'videos/hampelmann.jpg', bg: ['#b7aca4', '#cac7c1'] },
+    unterarmstuetz: { src: 'videos/unterarmstuetz.mp4', poster: 'videos/unterarmstuetz.jpg', bg: ['#b2afa5', '#bebcb6'] }
+  };
 }

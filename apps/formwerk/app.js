@@ -4,6 +4,7 @@
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const EX = Object.fromEntries(FW.exercises.map(e => [e.id, e]));
+  const VID = FW.videos || {};
   const WK = FW.workouts;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,7 +21,7 @@
   const valText = (m, v) => (m === 'r' ? v + ' Wdh.' : v + ' s');
 
   // ---------- Daten speichern ----------
-  const S = { sessions: [], prefs: { rest: 20, voice: true, sound: true } };
+  const S = { sessions: [], prefs: { rest: 20, voice: true, sound: true, view: 'vid' } };
   const LS = 'formwerk.v1';
   let db = null, base = '';
   try {
@@ -44,7 +45,7 @@
       const remote = new Set();
       for (const doc of snap.docs) {
         const v = doc.data();
-        if (v && v.kind === 'prefs') Object.assign(S.prefs, { rest: v.rest, voice: v.voice, sound: v.sound });
+        if (v && v.kind === 'prefs') Object.assign(S.prefs, { rest: v.rest, voice: v.voice, sound: v.sound, view: v.view === 'fig' ? 'fig' : 'vid' });
         else if (v && v.kind === 'session' && v.id) { all.set(v.id, Object.assign({}, v)); remote.add(v.id); }
       }
       // Lokal gespeicherte Einheiten nachtragen
@@ -106,12 +107,54 @@
     return WK[Math.floor((d - start) / 864e5) % WK.length];
   };
 
-  // ---------- Animationen ----------
+  // ---------- Animationen & Videos ----------
   const anim = {};
+  const failed = new Set();
+  const hasVid = ex => !!VID[ex.id] && !failed.has(ex.id);
+  // Detailansicht und Player zeigen das Video, wenn es eines gibt und «Figur» nicht gewählt ist.
   function setAnim(key, svg, ex) {
     if (anim[key]) anim[key].stop();
-    anim[key] = FW.player(svg, ex, { aspect: asp(svg) });
+    const st = svg.parentNode, useVid = (key === 'ex' || key === 'p') && hasVid(ex) && S.prefs.view !== 'fig';
+    st.classList.toggle('has-vid', useVid);
+    svg.toggleAttribute('hidden', useVid);
+    const old = st.querySelector('video');
+    if (useVid) anim[key] = vidPlayer(key, st, svg, ex);
+    else {
+      if (old) { old.pause(); old.hidden = true; }
+      anim[key] = FW.player(svg, ex, { aspect: asp(svg) });
+    }
     anim[key].ex = ex;
+  }
+  function vidPlayer(key, st, svg, ex) {
+    const v = VID[ex.id];
+    let el = st.querySelector('video');
+    if (!el) {
+      el = document.createElement('video');
+      el.muted = el.defaultMuted = el.loop = el.playsInline = true;
+      el.setAttribute('playsinline', ''); el.setAttribute('muted', '');
+      el.preload = 'auto'; el.disablePictureInPicture = true;
+      st.insertBefore(el, st.firstChild);
+    }
+    el.hidden = false;
+    el.setAttribute('aria-label', 'Video: ' + ex.name);
+    st.style.setProperty('--vt', v.bg[0]); st.style.setProperty('--vb', v.bg[1]);
+    if (el.dataset.src !== v.src) { el.dataset.src = v.src; el.poster = v.poster; el.src = v.src; }
+    let rate = 1;
+    const pl = {
+      play() { el.playbackRate = rate; const r = el.play(); if (r) r.catch(() => {}); },
+      pause() { el.pause(); },
+      stop() { el.pause(); },
+      speed(x) { rate = x; el.playbackRate = x; }
+    };
+    // Lädt das Video nicht, springt die animierte Figur ein.
+    el.onerror = () => {
+      if (anim[key] !== pl) return;
+      failed.add(ex.id); delete el.dataset.src;
+      setAnim(key, svg, ex);
+      if (key === 'ex') { anim.ex.speed(speed); viewBtn(ex); }
+      refreshAnim();
+    };
+    return pl;
   }
   let exPaused = reduce;
   function refreshAnim() {
@@ -188,7 +231,7 @@
     const list = FW.exercises.filter(e => (grp === 'Alle' || e.group === grp) &&
       (!q || [e.name, e.group, ...e.primary, ...e.secondary].join(' ').toLowerCase().includes(q)));
     $('#ex-grid').innerHTML = list.map(e => `
-      <button class="mini" data-ex="${e.id}"><div class="stage"><svg data-thumb="${e.id}" aria-hidden="true"></svg></div>
+      <button class="mini" data-ex="${e.id}"><div class="stage"><svg data-thumb="${e.id}" aria-hidden="true"></svg>${VID[e.id] ? `<span class="vb">${IC.play}Video</span>` : ''}</div>
       <div><h3>${esc(e.name)}</h3><div class="meta"><span>${esc(e.group)}</span><span>${lvl(e.level)}</span></div></div></button>`).join('');
     $('#ex-empty').hidden = list.length > 0;
     thumbs($('#ex-grid'));
@@ -275,8 +318,20 @@
     $('#ex-hard').textContent = ex.harder;
     setAnim('ex', $('#ex-svg'), ex);
     anim.ex.speed(speed);
-    playBtn();
+    playBtn(); viewBtn(ex);
   }
+  function viewBtn(ex) {
+    $('#ex-view').hidden = !hasVid(ex);
+    $$('#ex-view button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (S.prefs.view === 'fig' ? 'fig' : 'vid')));
+  }
+  $('#ex-view').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !anim.ex) return;
+    S.prefs.view = b.dataset.v; savePrefs();
+    const ex = anim.ex.ex;
+    setAnim('ex', $('#ex-svg'), ex);
+    anim.ex.speed(speed);
+    viewBtn(ex); refreshAnim();
+  });
   function playBtn() {
     $('#ex-play').innerHTML = exPaused ? IC.play : IC.pause;
     $('#ex-play').setAttribute('aria-label', exPaused ? 'Abspielen' : 'Pause');

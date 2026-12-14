@@ -38,6 +38,17 @@ svg{display:block}
 /* Bühne mit Figur */
 .stage{position:relative;border-radius:var(--r);background:linear-gradient(160deg,var(--st1),var(--st2));overflow:hidden}
 .stage svg{width:100%;height:100%}
+/* Video als Quadrat mittig, Ränder weich in die passende Hintergrundfarbe auslaufend */
+.stage.has-vid{container-type:size;background:linear-gradient(var(--vt),var(--vb))}
+.stage video{--s:min(100cqw,100cqh);position:absolute;left:50%;top:50%;width:100%;height:100%;width:var(--s);height:var(--s);transform:translate(-50%,-50%);object-fit:contain;display:block;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent),linear-gradient(transparent,#000 4%,#000 96%,transparent);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent),linear-gradient(transparent,#000 4%,#000 96%,transparent);mask-composite:intersect}
+.sheet .big video{--s:min(100cqw,100cqh - 56px);top:calc(50% + 28px)}
+.vb{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:4px;padding:3px 9px 3px 6px;border-radius:99px;background:var(--bg);color:var(--ink);font-size:12px;font-weight:650;line-height:18px}
+.vb .ic{width:14px;height:14px;color:var(--acc)}
+.ctl .seg{display:flex;padding:3px;gap:2px;border-radius:99px;background:var(--bg)}
+.ctl .seg button{min-width:0;height:38px;padding:0 12px;background:none;color:var(--mute)}
+.ctl .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .fw-b{stroke:var(--ink)}.fw-hi{stroke:var(--acc)}.fw-head{fill:var(--ink)}
 .fw-floor{stroke:var(--line);stroke-width:1.5}.fw-shadow{fill:var(--ink);fill-opacity:.12}
 .fw-prop{stroke:var(--mute);opacity:.55}.fw-mat{stroke:var(--acc);opacity:.28}

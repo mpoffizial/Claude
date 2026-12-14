@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Formwerk</title>
-<meta name="claude:search" content="Formwerk ist eine Fitness-App mit Übungsbibliothek, fertigen Workouts und einem Trainings-Player mit Timer und Sprachansagen. Jede Übung zeigt eine animierte Figur, die die Bewegung vormacht, dazu Schritt-für-Schritt-Anleitung, Atmung, häufige Fehler und Varianten. Elegantes, mobiles Design in Weiß oder Anthrazit mit korallenrotem Akzent, ähnlich einer Workout- oder Home-Training-App.">
+<meta name="claude:search" content="Formwerk ist eine Fitness-App mit Übungsbibliothek, fertigen Workouts und einem Trainings-Player mit Timer und Sprachansagen. Jede Übung zeigt eine animierte Figur mit markierten Muskeln, einige auch ein Video, das die Bewegung vormacht, dazu Schritt-für-Schritt-Anleitung, Atmung, häufige Fehler und Varianten. Elegantes, mobiles Design in Weiß oder Anthrazit mit korallenrotem Akzent, ähnlich einer Workout- oder Home-Training-App.">
 <meta name="theme-color" content="#0d0e11">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -87,7 +87,7 @@
   <section class="sheet" id="ex-sheet" aria-label="Übung">
     <div class="bar"><button class="round back" aria-label="Zurück"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
     <div class="stage big"><svg id="ex-svg" role="img" aria-label="Animierte Vorführung"></svg>
-      <div class="ctl"><button id="ex-speed" aria-label="Tempo">1×</button><button id="ex-play" aria-label="Pause"></button></div>
+      <div class="ctl"><div class="seg" id="ex-view" role="group" aria-label="Ansicht" hidden><button data-v="vid" aria-pressed="true">Video</button><button data-v="fig" aria-pressed="false">Figur</button></div><button id="ex-speed" aria-label="Tempo">1×</button><button id="ex-play" aria-label="Pause"></button></div>
     </div>
     <div class="pad">
       <h1 id="ex-name"></h1>
