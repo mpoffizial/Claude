@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Formwerk</title>
+<meta name="claude:search" content="Formwerk ist eine Fitness-App mit Übungsbibliothek, fertigen Workouts und einem Trainings-Player mit Timer und Sprachansagen. Jede Übung zeigt eine animierte Figur, die die Bewegung vormacht, dazu Schritt-für-Schritt-Anleitung, Atmung, häufige Fehler und Varianten. Elegantes, mobiles Design in Weiß oder Anthrazit mit korallenrotem Akzent, ähnlich einer Workout- oder Home-Training-App.">
+<meta name="theme-color" content="#0d0e11">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <main id="views">
+    <!-- Heute -->
+    <section class="view" id="v-heute" aria-label="Heute">
+      <div class="top">
+        <div><small id="today-date">Heute</small><h1 id="greet">Hallo</h1></div>
+        <div class="acts"><claude-share></claude-share>
+        <button class="round" id="open-settings" aria-label="Einstellungen"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+      </div>
+      <div class="hero">
+        <button class="hero-open" id="hero" aria-label="Workout des Tages ansehen">
+          <div class="stage"><svg id="hero-svg" aria-hidden="true"></svg><span class="tag">Workout des Tages</span></div>
+        </button>
+        <div class="body">
+          <div><h2 id="hero-name">Workout</h2><div class="meta" id="hero-meta"></div></div>
+          <button class="go" id="hero-go"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>Start</button>
+        </div>
+      </div>
+      <div class="sec card">
+        <h2>Diese Woche</h2>
+        <div class="week" id="week"></div>
+        <div class="stats" id="stats"></div>
+        <p class="small" id="store-note" hidden>Dein Verlauf wird nur in diesem Browser gespeichert.</p>
+      </div>
+      <div class="sec">
+        <h2>Mehr Workouts</h2>
+        <div class="rail" id="rail"></div>
+      </div>
+    </section>
+
+    <!-- Workouts -->
+    <section class="view" id="v-workouts" aria-label="Workouts">
+      <div class="top"><div><small>7 Programme</small><h1>Workouts</h1></div></div>
+      <div id="wk-list"></div>
+    </section>
+
+    <!-- Übungen -->
+    <section class="view" id="v-uebungen" aria-label="Übungen">
+      <div class="top"><div><small id="ex-count">Bibliothek</small><h1>Übungen</h1></div></div>
+      <label class="search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="q" type="search" placeholder="Übung oder Muskel suchen" autocomplete="off"></label>
+      <div class="chips" id="chips" role="group" aria-label="Muskelgruppe"></div>
+      <div class="grid" id="ex-grid"></div>
+      <p class="empty" id="ex-empty" hidden>Keine Übung gefunden.</p>
+    </section>
+
+    <!-- Verlauf -->
+    <section class="view" id="v-verlauf" aria-label="Verlauf">
+      <div class="top"><div><small>Dein Fortschritt</small><h1>Verlauf</h1></div></div>
+      <div class="card"><div class="stats" id="tot"></div></div>
+      <div class="sec card">
+        <h2>Minuten pro Woche</h2>
+        <div class="bars" id="bars"></div>
+      </div>
+      <div class="sec">
+        <h2>Letzte Workouts</h2>
+        <div class="hist" id="hist"></div>
+        <div class="empty" id="hist-empty" hidden>
+          <p>Noch keine Workouts. Dein erstes Training erscheint hier.</p>
+          <p style="margin-top:14px"><button class="go" id="hist-start">Workout des Tages starten</button></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav id="tabs" aria-label="Bereiche">
+    <button data-tab="heute"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Heute</button>
+    <button data-tab="workouts"><svg class="ic" viewBox="0 0 24 24"><path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/></svg>Workouts</button>
+    <button data-tab="uebungen"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 8v6l-3 6M12 14l3 6M7 10l5-2 5 2"/></svg>Übungen</button>
+    <button data-tab="verlauf"><svg class="ic" viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>Verlauf</button>
+  </nav>
+
+  <!-- Übung im Detail -->
+  <section class="sheet" id="ex-sheet" aria-label="Übung">
+    <div class="bar"><button class="round back" aria-label="Zurück"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <div class="stage big"><svg id="ex-svg" role="img" aria-label="Animierte Vorführung"></svg>
+      <div class="ctl"><button id="ex-speed" aria-label="Tempo">1×</button><button id="ex-play" aria-label="Pause"></button></div>
+    </div>
+    <div class="pad">
+      <h1 id="ex-name"></h1>
+      <p class="lead" id="ex-short"></p>
+      <div class="pills" id="ex-pills"></div>
+      <div class="sec"><h2>Ausführung</h2><ol class="steps" id="ex-steps"></ol></div>
+      <div class="note"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><div><h3>Atmung</h3><p id="ex-breath"></p></div></div>
+      <div class="sec"><h2>Häufige Fehler</h2><ul class="bad" id="ex-bad"></ul></div>
+      <div class="two">
+        <div class="card"><h3>Leichter</h3><p id="ex-easy"></p></div>
+        <div class="card"><h3>Schwerer</h3><p id="ex-hard"></p></div>
+      </div>
+      <p class="small">Trainiere nur schmerzfrei. Bei Beschwerden oder Vorerkrankungen sprich vorher mit einer Ärztin oder einem Arzt.</p>
+    </div>
+  </section>
+
+  <!-- Workout im Detail -->
+  <section class="sheet" id="wk-sheet" aria-label="Workout">
+    <div class="bar"><button class="round back" aria-label="Zurück"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <div class="stage big"><svg id="wk-svg" aria-hidden="true"></svg></div>
+    <div class="pad">
+      <h1 id="wk-name"></h1>
+      <p class="lead" id="wk-text"></p>
+      <div class="pills" id="wk-pills"></div>
+      <div class="sec"><h2>Ablauf</h2><div id="wk-items"></div></div>
+    </div>
+    <div class="foot"><button class="go wide" id="wk-start"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>Workout starten</button></div>
+  </section>
+
+  <!-- Trainings-Player -->
+  <section id="player" aria-label="Training">
+    <div class="ptop">
+      <button class="round" id="p-close" aria-label="Training beenden"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div class="prog" id="p-prog"></div>
+    </div>
+    <div class="plabel"><span id="p-phase"></span><span id="p-round"></span></div>
+    <div id="p-run" style="display:contents">
+      <div class="stage" id="pstage"><svg id="p-svg" aria-hidden="true"></svg></div>
+      <div class="pinfo"><h1 id="p-name"></h1><p id="p-cue"></p></div>
+      <div class="timer" id="p-timer"><svg viewBox="0 0 132 132"><circle class="tr" cx="66" cy="66" r="60"/><circle class="tv" id="p-ring" cx="66" cy="66" r="60" stroke-dasharray="377" stroke-dashoffset="0"/></svg><div><b id="p-time">0</b><small id="p-unit">Sek.</small></div></div>
+      <div class="pbtns">
+        <button class="round" id="p-prev" aria-label="Zurück"><svg class="ic" viewBox="0 0 24 24"><path d="M18 5l-9 7 9 7zM6 5v14"/></svg></button>
+        <button class="round main" id="p-main" aria-label="Pause"></button>
+        <button class="round" id="p-skip" aria-label="Weiter"><svg class="ic" viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg></button>
+      </div>
+    </div>
+    <div class="done-wrap" id="p-done" hidden>
+      <div class="stage" style="height:min(34vh,260px)"><svg id="p-done-svg" aria-hidden="true"></svg></div>
+      <h1>Geschafft!</h1>
+      <p class="lead" id="p-done-text"></p>
+      <div class="stats" id="p-done-stats"></div>
+      <button class="go wide" id="p-finish">Fertig</button>
+    </div>
+  </section>
+
+  <!-- Dialog -->
+  <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <div class="box">
+      <div id="dlg-settings">
+        <h2 id="dlg-title">Einstellungen</h2>
+        <p class="meta">Pause zwischen den Übungen</p>
+        <div class="seg" id="set-rest"><button data-v="10">10 s</button><button data-v="15">15 s</button><button data-v="20">20 s</button><button data-v="30">30 s</button></div>
+        <button class="tog" id="set-voice" role="switch"><span>Sprachansagen</span><i></i></button>
+        <button class="tog" id="set-sound" role="switch"><span>Töne beim Countdown</span><i></i></button>
+        <div class="btns"><button class="acc" id="set-close">Fertig</button></div>
+      </div>
+      <div id="dlg-quit" hidden>
+        <h2>Training beenden?</h2>
+        <p class="lead">Dein Fortschritt in diesem Workout geht verloren.</p>
+        <div class="btns"><button id="quit-no">Weitermachen</button><button class="acc" id="quit-yes">Beenden</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="figure.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
