@@ -1,0 +1,6 @@
+# Vorlagen (fremde Software) und grosse Analyse-Ausgaben nicht committen
+*/vorlage/
+*/out/
+*.zip
+*.apk
+*.exe
