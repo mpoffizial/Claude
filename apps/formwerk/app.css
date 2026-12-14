@@ -43,7 +43,12 @@ svg{display:block}
 .stage video{--s:min(100cqw,100cqh);position:absolute;left:50%;top:50%;width:100%;height:100%;width:var(--s);height:var(--s);transform:translate(-50%,-50%);object-fit:contain;display:block;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent),linear-gradient(transparent,#000 4%,#000 96%,transparent);-webkit-mask-composite:source-in;
   mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent),linear-gradient(transparent,#000 4%,#000 96%,transparent);mask-composite:intersect}
+.sheet .big.has-vid{height:min(calc(100vw + 56px),64vh,600px)}
 .sheet .big video{--s:min(100cqw,100cqh - 56px);top:calc(50% + 28px)}
+@container (min-aspect-ratio:3/2){.stage video{
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent),linear-gradient(transparent,#000 4%,#000 96%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent),linear-gradient(transparent,#000 4%,#000 96%,transparent)}}
+.stage img.ph{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .vb{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:4px;padding:3px 9px 3px 6px;border-radius:99px;background:var(--bg);color:var(--ink);font-size:12px;font-weight:650;line-height:18px}
 .vb .ic{width:14px;height:14px;color:var(--acc)}
 .ctl .seg{display:flex;padding:3px;gap:2px;border-radius:99px;background:var(--bg)}

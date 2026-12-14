@@ -214,7 +214,16 @@
 
   // ---------- Listen ----------
   function thumbs(root) {
-    for (const svg of root.querySelectorAll('svg[data-thumb]')) FW.figure(svg, EX[svg.dataset.thumb], asp(svg));
+    // Übungen mit Video zeigen ein Foto daraus; sonst (oder wenn das Foto nicht lädt) die Figur.
+    for (const svg of root.querySelectorAll('svg[data-thumb]')) {
+      const ex = EX[svg.dataset.thumb], v = VID[ex.id];
+      if (!v || !v.thumb || failed.has(ex.id)) { FW.figure(svg, ex, asp(svg)); continue; }
+      const img = new Image();
+      img.className = 'ph'; img.alt = ''; img.decoding = 'async';
+      img.onerror = () => { img.replaceWith(svg); FW.figure(svg, ex, asp(svg)); };
+      img.src = v.thumb;
+      svg.replaceWith(img);
+    }
   }
   function renderWorkouts() {
     $('#wk-list').innerHTML = WK.map(w => `
