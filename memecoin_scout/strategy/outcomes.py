@@ -43,20 +43,20 @@ def measure(path: list, signal_ts: float, config: OutcomeConfig) -> Optional[Out
     return Outcome(
         max_multiple=max([1.0] + lasting),
         end_multiple=multiples[-1],
-        exit_return=simple_exit(multiples, config.cost_per_side),
+        exit_return=simple_exit(multiples, config.trailing_stop, config.cost_per_side),
     )
 
 
-def simple_exit(multiples: list, cost: float) -> float:
+def simple_exit(multiples: list, stop: float, cost: float) -> float:
     """
-    Sell half at 2x and the rest once the price has halved from its peak, or
-    at the end of the period. Sells happen at the price that was really seen.
+    Sell half at 2x and the rest once the price is so far below its peak, or at
+    the end of the period. Sells happen at the price that was really seen.
     """
     cash, position, peak = 0.0, 1.0, 1.0
     last = multiples[-1]
     for multiple in multiples:
         peak = max(peak, multiple)
-        if multiple <= peak / 2:
+        if multiple <= peak * (1 - stop):
             last = multiple
             break
         if position == 1.0 and multiple >= 2:

@@ -278,9 +278,9 @@ def test_offline_times_are_not_counted_as_results():
 
 
 def test_selling_rule():
-    assert simple_exit([1, 1.5, 3, 4, 1.9, 9], 0) == pytest.approx(3 / 2 + 1.9 / 2 - 1)
-    assert simple_exit([1, 0.9, 0.4, 9], 0) == pytest.approx(-0.6)
-    assert simple_exit([1, 1.0], 0.03) == pytest.approx(0.97 / 1.03 - 1)
+    assert simple_exit([1, 1.5, 3, 4, 2.9, 2.7, 9], 0.3, 0) == pytest.approx(3 / 2 + 2.7 / 2 - 1)
+    assert simple_exit([1, 0.8, 0.4, 9], 0.3, 0) == pytest.approx(-0.6)
+    assert simple_exit([1, 1.0], 0.3, 0.03) == pytest.approx(0.97 / 1.03 - 1)
 
 
 # -- learning ---------------------------------------------------------------------

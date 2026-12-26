@@ -53,8 +53,10 @@ def build_report(storage: Storage, config: ScoutConfig) -> str:
     lines += [
         "",
         "* Durchschnittlicher Gewinn je Einsatz, wenn man jedes Mal gleich viel gekauft,",
-        f"  bei 2x die Hälfte verkauft und den Rest nach 50 % Rückgang oder {hours:.0f} h verkauft",
-        f"  hätte, abzüglich {config.outcome.cost_per_side * 100:.0f} % Kosten je Kauf und Verkauf.",
+        f"  bei 2x die Hälfte verkauft und den Rest {config.outcome.trailing_stop * 100:.0f} % unter "
+        f"dem Höchststand oder nach {hours:.0f} h",
+        f"  verkauft hätte, abzüglich {config.outcome.cost_per_side * 100:.0f} % Kosten je Kauf "
+        "und Verkauf.",
         "",
         *_verdict(settled, passed, winner),
     ]

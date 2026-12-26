@@ -162,7 +162,7 @@ class Scout:
                 coin.alerted_at, coin.alert_price = row["ts"], row["price"]
                 coin.alert_liquidity = row["liquidity"]
                 coin.alert_peak, coin.milestone = row["peak_multiple"], row["milestone"]
-                coin.crash_warned = row["last_multiple"] <= 0.4 * row["peak_multiple"]
+                coin.crash_warned = self._crashed(row["last_multiple"], row["peak_multiple"])
                 self.coins[coin.mint] = coin
                 theme = self.tracker.theme(coin.name, coin.symbol)
                 if theme:
@@ -404,6 +404,8 @@ class Scout:
         since = now - max(coin.candidate_since, coin.alerted_at or 0)
         if since > 6 * HOUR and coin.market and (coin.market.volume_h1 or 0) < DEAD_VOLUME:
             return HOUR
+        if since < HOUR and coin.alerted_at:
+            return MINUTE / 2
         for limit, interval in (
             (1 * HOUR, 1 * MINUTE), (6 * HOUR, 3 * MINUTE), (24 * HOUR, 10 * MINUTE),
         ):
@@ -610,6 +612,10 @@ class Scout:
         base = (self.storage.get_meta("evaluation") or {}).get("base_rate")
         self.notifier.send(alert_message(coin, kind, now, base))
 
+    def _crashed(self, multiple: float, peak: float) -> bool:
+        """The same rule that the report calculates with."""
+        return multiple <= peak * (1 - self.config.outcome.trailing_stop)
+
     def _follow_alert(self, coin: Coin, now: float) -> None:
         multiple = coin.market.price / coin.alert_price
         coin.alert_peak = max(coin.alert_peak, multiple)
@@ -620,11 +626,11 @@ class Scout:
             self.notifier.send(milestone_message(coin, multiple))
         if not coin.crash_warned:
             before, liquidity = coin.alert_liquidity, coin.market.liquidity
-            fall = 1 - multiple / coin.alert_peak
             reason = ""
             if before and liquidity is not None and liquidity < 0.3 * before:
                 reason = "Liquidität wurde abgezogen"
-            elif fall >= 0.6:
+            elif self._crashed(multiple, coin.alert_peak):
+                fall = 1 - multiple / coin.alert_peak
                 reason = f"{fall * 100:.0f} % unter dem Höchststand seit der Meldung"
             if reason:
                 coin.crash_warned = True

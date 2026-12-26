@@ -104,6 +104,7 @@ class OutcomeConfig:
     horizon_hours: float = 24           # ... within 24 hours
     follow_days: float = 7              # alerted coins are followed this long
     reaction_seconds: float = 60        # entry price = price one minute after the signal
+    trailing_stop: float = 0.3          # warn, and sell in the report, this far below the peak
     cost_per_side: float = 0.03         # fees and slippage per buy or sell
 
 
