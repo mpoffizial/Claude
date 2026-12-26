@@ -71,6 +71,14 @@ class Market:
         return is_curve(self.dex)
 
     @property
+    def trades_per_trader(self) -> Optional[float]:
+        """Trades of the last hour per wallet. Bots that fake volume trade all the time."""
+        if self.buyers_h1 is None or self.sellers_h1 is None:
+            return None
+        trades = (self.buys_h1 or 0) + (self.sells_h1 or 0)
+        return trades / max(self.buyers_h1, self.sellers_h1, 1)
+
+    @property
     def drained(self) -> bool:
         """
         The money was pulled out of the pool. Whatever price is shown now, even a
@@ -97,6 +105,8 @@ class SafetyData:
     insider_pct: Optional[float] = None
     holders: Optional[float] = None
     top_wallets: list = field(default_factory=list)         # biggest holders, no pools
+    twin_wallets: Optional[int] = None      # so many of them own exactly the same amount of SOL
+    empty_wallets_pct: Optional[float] = None   # share of them that own hardly any SOL
     lp_locked_pct: Optional[float] = None
 
 

@@ -68,7 +68,9 @@ async def study(gecko: GeckoTerminal, now: float, pages: int, progress: Callable
         hourly = await gecko.candles(
             pool["pool"], "hour", HOURLY_CANDLES, min(now, start + HOURLY_CANDLES * HOUR)
         )
-        daily = await gecko.candles(pool["pool"], "day", 180)
+        daily = []
+        if now - start > HOURLY_CANDLES * HOUR:
+            daily = await gecko.candles(pool["pool"], "day", 180)
         winner = replay(pool["name"], start, hourly, daily)
         if winner:
             winners.append(winner)

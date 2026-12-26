@@ -34,6 +34,8 @@ FEATURES = {
     "dev_pct": "Anteil Ersteller (%)",
     "insider_pct": "Anteil Insider (%)",
     "holders": "Anzahl Halter",
+    "twin_wallets": "große Halter mit gleichem Guthaben",
+    "empty_wallets_pct": "leere Wallets unter Haltern (%)",
     "rug_score": "RugCheck-Risiko",
     "telegram": "Telegram verlinkt",
     "twitter": "X/Twitter verlinkt",
@@ -74,8 +76,6 @@ def build_features(
     # Prefer unique wallets; plain trade counts are easy to inflate
     buyers, sellers = m.buyers_h1, m.sellers_h1
     ratio = _ratio(buyers, sellers) if buyers is not None else _ratio(m.buys_h1, m.sells_h1)
-    trades = (m.buys_h1 or 0) + (m.sells_h1 or 0)
-    traders = None if buyers is None or sellers is None else max(buyers, sellers, 1)
 
     acceleration = None
     if minutes is not None and minutes >= 20 and m.volume_h1:
@@ -95,7 +95,7 @@ def build_features(
         "acceleration": acceleration,
         "awakening": awakening,
         "usd_per_buyer": None if not buyers else (m.volume_h1 or 0) / buyers,
-        "trades_per_trader": None if traders is None else trades / traders,
+        "trades_per_trader": m.trades_per_trader,
         "turnover_h1": None if not m.mcap else (m.volume_h1 or 0) / m.mcap,
         "mcap": m.mcap,
         "age_min": minutes,
@@ -106,6 +106,8 @@ def build_features(
         "dev_pct": dev_pct,
         "insider_pct": s.insider_pct if s else None,
         "holders": s.holders if s else None,
+        "twin_wallets": s.twin_wallets if s else None,
+        "empty_wallets_pct": s.empty_wallets_pct if s else None,
         "rug_score": s.rug_score if s else None,
         "telegram": float(bool(coin.telegram)),
         "twitter": float(bool(coin.twitter)),
@@ -144,6 +146,7 @@ def is_candidate(coin: Coin, now: float, config: CandidateConfig) -> bool:
 
 
 NEUTRAL = 0.35      # an unknown value counts as a below-average one, not as zero
+TINY_BUYS = 35      # dollars per buyer; so little is spent by bot farms, not by people
 
 
 def score_coin(f: dict, narrative: Optional[Narrative] = None,
@@ -173,7 +176,8 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
     else:
         tempo = ramp(f["change_m5"], 0, 40)
     add("Nachfrage", 6, tempo)
-    add("Nachfrage", 4, log_ramp(f["usd_per_buyer"], 800, 120))
+    tiny = f["usd_per_buyer"] is not None and f["usd_per_buyer"] < TINY_BUYS
+    add("Nachfrage", 4, 0.0 if tiny else log_ramp(f["usd_per_buyer"], 800, 120))
     add("Nachfrage", 4, ramp(f["trades_per_trader"], 5, 1.8))
 
     # Distribution: concentrated coins are the ones that get dumped
@@ -249,11 +253,14 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
         penalty += 4
     if f["awakening"] is not None and f["awakening"] >= 4:
         pros.append(f"Erwacht: {f['awakening']:.0f}x mehr Volumen als im Tagesschnitt")
-    if f["trades_per_trader"] is not None and f["trades_per_trader"] >= 6:
+    if f["trades_per_trader"] is not None and f["trades_per_trader"] >= 5:
         cons.append(f"{f['trades_per_trader']:.0f} Trades je Wallet, Verdacht auf Bots")
         penalty += 6
     if f["usd_per_buyer"] is not None and f["usd_per_buyer"] >= 1000:
         cons.append(f"Wenige große Käufer (${f['usd_per_buyer']:.0f} je Käufer)")
+    elif f["usd_per_buyer"] is not None and f["usd_per_buyer"] < TINY_BUYS:
+        cons.append(f"Nur ${f['usd_per_buyer']:.0f} je Käufer, Verdacht auf Bot-Farm")
+        penalty += 10
 
     if f["top10_pct"] is not None:
         text = f"Top 10 halten {f['top10_pct']:.0f} %"

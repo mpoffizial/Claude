@@ -37,6 +37,7 @@ class FakeCoin:
     top10: float = 20.0
     dev: float = 1.0
     freeze: bool = False
+    farm: bool = False          # one person with many wallets, all filled with the same amount
     socials: bool = True
     streamed: bool = True       # False: existed long before the bot
     emptied: float = math.inf   # minute at which someone takes the money out of the pool
@@ -264,8 +265,16 @@ class FakeMarket:
 
     async def rpc(self, request):
         body = await request.json()
-        assert body["method"] == "getMultipleAccounts"
+        assert body["method"] == "getMultipleAccounts" and len(body["params"][0]) <= 100
         accounts = []
+        if body["params"][1]["encoding"] == "base64":       # wallets of the biggest holders
+            farmers = {w for coin in self.coins.values() if coin.farm for w in coin.holders}
+            accounts = [
+                {"lamports": 10_000_000 if wallet in farmers else hash(wallet) % 10 ** 10,
+                 "owner": "11111111111111111111111111111111", "data": ["", "base64"]}
+                for wallet in body["params"][0]
+            ]
+            return web.json_response({"jsonrpc": "2.0", "id": 1, "result": {"value": accounts}})
         for mint in body["params"][0]:
             coin = self.coins.get(mint)
             accounts.append(coin and {"data": {"parsed": {"type": "mint", "info": {

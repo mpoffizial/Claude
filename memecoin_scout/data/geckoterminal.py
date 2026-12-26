@@ -1,6 +1,6 @@
 """
 GeckoTerminal: unique buyers and sellers, trending pools, price history.
-Only about 6 requests per minute are free, so callers ask for many pools at once.
+Only about 5 requests per minute are free, so callers ask for many pools at once.
 """
 
 from datetime import datetime

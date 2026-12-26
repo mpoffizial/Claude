@@ -42,10 +42,10 @@ class SourceConfig:
 
     dexscreener_rpm: float = 200        # official limit: 300 (tokens, search)
     dexscreener_lists_rpm: float = 40   # official limit: 60 (profiles, boosts, metas)
-    geckoterminal_rpm: float = 6        # measured; the documentation promises more
+    geckoterminal_rpm: float = 5        # measured; the documentation promises more
     pumpfun_rpm: float = 20
     rugcheck_rpm: float = 25
-    solana_rpc_rpm: float = 30
+    solana_rpc_rpm: float = 60
     trends_rpm: float = 20
 
     google_trends_regions: tuple = ("US", "GB", "CA", "AU", "IN", "DE")
@@ -74,7 +74,7 @@ class CandidateConfig:
     max_drop_h1_pct: float = -50        # already crashing
     awakening_min_age_hours: float = 24
     awakening_factor: float = 4.0       # last hour against the average hour before
-    recheck_minutes: float = 5
+    recheck_minutes: float = 5          # very young coins are checked more often
     max_watch_hours: float = 6          # stop re-evaluating fresh coins after this
 
 
@@ -86,10 +86,12 @@ class SafetyConfig:
     max_single_holder_pct: float = 15
     max_dev_pct: float = 15
     max_insider_pct: float = 30
+    max_twin_wallets: int = 4           # more big holders with equal balances are one person
     min_dex_liquidity_usd: float = 3_000
     min_lp_locked_pct: float = 50
     min_graduation_seconds: float = 120  # faster means one buyer bought the whole curve
     min_seller_share: float = 0.12      # fewer sellers per buyer means staged trading
+    max_trades_per_trader: float = 8    # more trades per wallet and hour are made by bots
 
 
 @dataclass

@@ -136,6 +136,7 @@ def test_clean_coin_passes():
     ("max_holder_pct", 20, "Eine Wallet"),
     ("dev_pct", 20, "Ersteller hält"),
     ("insider_pct", 40, "Insider"),
+    ("twin_wallets", 11, "Bot-Farm"),
     ("lp_locked_pct", 0, "abziehbar"),
 ])
 def test_every_scam_sign_blocks_the_coin(field, value, expected):
@@ -150,6 +151,8 @@ def test_market_signs_block_the_coin():
     # Seen live: 6,000 buys and 4,000 sells, but the same 23 wallets did all the selling
     staged = make_coin(buyers_h1=2012, sellers_h1=23, buys_h1=6003, sells_h1=3992)
     assert "Vorgetäuschter Handel: 2012 Käufer" in knock_outs(staged, config)[0]
+    washed = make_coin(buyers_h1=130, sellers_h1=110, buys_h1=900, sells_h1=700)
+    assert "12 Trades je Wallet" in knock_outs(washed, config)[0]
     assert "Liquidität" in knock_outs(make_coin(liquidity=500), config)[0]
     assert knock_outs(make_coin(liquidity=None, dex="pumpfun"), config) == []
     fast = make_coin()
@@ -180,6 +183,8 @@ def test_score_rewards_broad_demand_and_leadership():
     held = score(make_coin(safety=SafetyData(True, True, top10_pct=40, max_holder_pct=12, dev_pct=9)))
     assert good.score > bots.score + 10 and good.score > held.score + 10
     assert any("Bots" in text for text in bots.concerns)
+    farm = score(make_coin(volume_h1=4000))
+    assert farm.score < good.score - 10 and any("Bot-Farm" in text for text in farm.concerns)
 
     topic = Topic("moo deng", "KnowYourMeme", 1.0, 0.0)
     leader = score(make_coin(), topic=topic, theme_share=0.7, copies=8)

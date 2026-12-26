@@ -116,6 +116,12 @@ def test_rugcheck_ignores_pools_and_finds_the_creator():
     report["token"]["supply"] = 1000
     report["insiderNetworks"] = [{"size": 8, "currentHolding": 300}, {"currentHolding": 100}]
     assert safety_sources.parse_report(report, POOL, "").insider_pct == 40
+    # Eleven big holders with exactly 0.010 SOL each are one person
+    wallet = lambda sol: {"lamports": sol * 1e9, "owner": safety_sources.SYSTEM_PROGRAM}   # noqa
+    safety_sources.judge_wallets(data, [wallet(0.0101)] * 11 + [wallet(5), None, {"owner": "x"}])
+    assert data.twin_wallets == 11 and round(data.empty_wallets_pct) == 92
+    safety_sources.judge_wallets(data, [wallet(x) for x in (0, 0, 0, 0, 0, 0.4, 7, 12)])
+    assert data.twin_wallets == 1
     # The chain is right, even if RugCheck answers from an old cache
     merged = safety_sources.merge_onchain(data, {"mintAuthority": WALLET, "freezeAuthority": None})
     assert merged.mint_authority and not merged.freeze_authority

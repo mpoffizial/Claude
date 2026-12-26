@@ -33,6 +33,9 @@ def knock_outs(coin: Coin, config: SafetyConfig) -> list:
         if value is not None and value > limit:
             reasons.append(f"{text} {value:.0f} %")
 
+    if (data.twin_wallets or 0) > config.max_twin_wallets:
+        reasons.append(f"Bot-Farm: {data.twin_wallets} große Halter mit exakt gleichem Guthaben")
+
     if market is not None:
         if (market.buys_h1 or 0) >= 40 and market.sells_h1 == 0:
             reasons.append("Niemand hat bisher verkauft (Verkauf evtl. gesperrt)")
@@ -43,6 +46,10 @@ def knock_outs(coin: Coin, config: SafetyConfig) -> list:
             reasons.append(
                 f"Vorgetäuschter Handel: {market.buyers_h1:.0f} Käufer, "
                 f"aber nur {market.sellers_h1:.0f} Verkäufer"
+            )
+        if (market.trades_per_trader or 0) > config.max_trades_per_trader:
+            reasons.append(
+                f"Vorgetäuschter Handel: {market.trades_per_trader:.0f} Trades je Wallet in 1 h"
             )
         if not market.on_curve:
             if market.liquidity is not None and market.liquidity < config.min_dex_liquidity_usd:

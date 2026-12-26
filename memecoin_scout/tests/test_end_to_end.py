@@ -48,6 +48,10 @@ def build_market(clock: Clock) -> tuple:
             "Honey Pot", "POT", minute(8), caps=[(0, 5000), (30, 80_000), (200, 400_000)],
             trades=[(0, 200, 12, 0, 120)], freeze=True,
         )),
+        "farm": market.add(FakeCoin(    # a big crowd, but all of it is the same person
+            "New Year Kittens", "NYK", minute(9), caps=[(0, 5000), (30, 80_000), (200, 400_000)],
+            trades=[(0, 200, 14, 8, 60)], top10=12, dev=0.5, farm=True,
+        )),
         "loser": market.add(FakeCoin(   # some demand, then it fades
             "Sad Potato", "SAD", minute(10), caps=[(0, 5000), (20, 30_000), (60, 45_000), (180, 7000)],
             trades=[(0, 60, 4, 3.6, 90), (60, 180, 1, 2, 60)], top10=33, dev=6, socials=False,
@@ -170,6 +174,7 @@ def test_never_alerts_scams_duds_or_followers(result):
     snapshots, cast = result["snapshots"], result["cast"]
     assert any("Top 10" in reason for reason in snapshots[cast["rug"].mint]["blocks"])
     assert any("einfrieren" in reason for reason in snapshots[cast["honeypot"].mint]["blocks"])
+    assert any("Bot-Farm" in reason for reason in snapshots[cast["farm"].mint]["blocks"])
 
 
 def test_warns_when_an_alerted_coin_crashes(result):

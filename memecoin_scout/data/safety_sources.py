@@ -6,6 +6,7 @@ from the chain itself, so the most important switches do not depend on a
 third party: can someone print coins, freeze wallets or block selling?
 """
 
+from collections import Counter
 from typing import Optional
 
 from memecoin_scout.data.http import Api
@@ -19,6 +20,9 @@ EXPECTED_FOR_NEW_COINS = ("liquidity", "lp providers", "creator history")
 
 # Holds the unsold coins of every Meteora bonding curve. RugCheck does not know it.
 METEORA_CURVE = "FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM"
+
+SYSTEM_PROGRAM = "11111111111111111111111111111111"     # owns every normal wallet
+EMPTY_WALLET = 0.03                                     # SOL
 
 # Pump.fun's "Mayhem mode": an AI agent gets extra coins and trades with them
 MAYHEM_AGENT = "BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s"
@@ -61,7 +65,7 @@ def parse_report(report: dict, pair: str, creator: str, on_curve: bool = False) 
         people.append((share, owner, holder.get("insider") is True))
     if people:
         people.sort(reverse=True)
-        data.top_wallets = [owner for share, owner, _ in people if share > 0.05]
+        data.top_wallets = [owner for share, owner, _ in people if share > 0.02]
         data.top10_pct = sum(share for share, _, _ in people[:10])
         data.max_holder_pct = people[0][0]
         flagged = sum(share for share, _, insider in people if insider)
@@ -116,6 +120,22 @@ def dangerous_extensions(info: dict) -> list:
     return found
 
 
+def judge_wallets(data: SafetyData, accounts: list) -> None:
+    """
+    Are the biggest holders real people? Whoever fakes a crowd fills hundreds of
+    wallets with the same amount of SOL. Real people own very different amounts.
+    """
+    sol = [
+        num(as_dict(account).get("lamports"), 0.0) / 1e9 for account in accounts
+        if account is None or as_dict(account).get("owner") == SYSTEM_PROGRAM
+    ]
+    if len(sol) < 5:
+        return
+    amounts = Counter(round(amount, 3) for amount in sol if amount > 0.002)
+    data.twin_wallets = max(amounts.values(), default=1)
+    data.empty_wallets_pct = sum(amount < EMPTY_WALLET for amount in sol) / len(sol) * 100
+
+
 class SafetySources:
     def __init__(self, rugcheck: Api, rpc: Api):
         self._rugcheck = rugcheck
@@ -126,27 +146,34 @@ class SafetySources:
         answer = await self._rugcheck.get(f"/v1/tokens/{mint}/report")
         if not isinstance(answer, dict):
             return None
-        return parse_report(answer, pair, creator, on_curve)
+        data = parse_report(answer, pair, creator, on_curve)
+        judge_wallets(data, await self._accounts(
+            data.top_wallets, {"encoding": "base64", "dataSlice": {"offset": 0, "length": 0}}
+        ))
+        return data
 
     async def mint_accounts(self, mints: list) -> dict:
         """mint -> parsed on-chain mint info, up to 100 coins per call."""
         mints = [mint for mint in mints if is_mint(mint)][:100]
-        if not mints:
-            return {}
-        answer = await self._rpc.post("", {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "getMultipleAccounts",
-            "params": [mints, {"encoding": "jsonParsed"}],
-        })
-        accounts = as_list(as_dict(as_dict(answer).get("result")).get("value"))
         result = {}
-        for mint, account in zip(mints, accounts):
+        for mint, account in zip(mints, await self._accounts(mints, {"encoding": "jsonParsed"})):
             data = as_dict(as_dict(account).get("data"))
             parsed = as_dict(data.get("parsed"))
             if parsed.get("type") == "mint":
                 result[mint] = as_dict(parsed.get("info"))
         return result
+
+    async def _accounts(self, addresses: list, options: dict) -> list:
+        """Account data in the same order, None for unknown ones. Empty after an error."""
+        if not addresses:
+            return []
+        answer = await self._rpc.post("", {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "getMultipleAccounts",
+            "params": [addresses, options],
+        })
+        return as_list(as_dict(as_dict(answer).get("result")).get("value"))
 
 
 def merge_onchain(data: SafetyData, info: Optional[dict]) -> SafetyData:
