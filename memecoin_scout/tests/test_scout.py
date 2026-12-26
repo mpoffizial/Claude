@@ -236,7 +236,7 @@ def test_a_coin_that_takes_off_is_reported_without_many_points():
         assert after(30_000)
         scout._alert(coin)
         assert scout.storage.alerts()[0]["kind"] == "HEBT AB"
-    assert coin.card.reasons[0] == "Kurs seit der ersten Prüfung: 3.0x" and not after(30_000)
+    assert coin.card.reasons[0] == "Kurs seit der ersten bestandenen Prüfung: 3.0x" and not after(30_000)
     now += 3601
     assert after(30_000)
 
@@ -251,10 +251,29 @@ def test_a_coin_that_takes_off_is_reported_without_many_points():
     assert after(30_000) and not after(10_000)
     scout._alert(coin)
     assert scout.storage.alerts()[0]["kind"] == "ERWACHT"
-    assert coin.card.reasons[0] == "Kurs seit der ersten Prüfung: 3.0x"
+    assert coin.card.reasons[0] == "Kurs seit der ersten bestandenen Prüfung: 3.0x"
     scout.config.alerts.max_per_day = 0
     assert not after(30_000)
 
     scout.storage.add_snapshot("m", now, 36, [], {"mcap": 10_000.0})
     reborn = Scout(ScoutConfig(), None, scout.storage, scout.clock, print)
     assert reborn.coins["m"].first_mcap == 10_000
+
+
+def test_only_the_rise_after_the_first_passed_check_counts():
+    """Seen live: up 5 percent every minute, but at first one wallet held 43 percent of it."""
+    scout = make_scout()
+    now = scout.clock.now()
+    coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 600, candidate_since=now)
+    scout.storage.save_coin(coin)
+    scout.config.alerts.min_data_share = 2      # no reports in this test
+    for mcap, share, start in ((20_000, 43, None), (80_000, 9, 80_000), (90_000, 43, 80_000),
+                               (190_000, 9, 80_000), (210_000, 9, 80_000)):
+        coin.market = make_market(mcap / 60e9)
+        coin.safety, coin.safety_ts = SafetyData(rugcheck_ok=True, max_holder_pct=share), now
+        asyncio.run(scout._examine(coin, {"mintAuthority": None}))
+        assert bool(coin.blocks) == (share == 43)
+        assert (coin.first_mcap and round(coin.first_mcap)) == start
+        assert scout._takes_off(coin) == (mcap == 210_000)
+    # The first check is all that is kept, so after a restart the count starts anew
+    assert Scout(ScoutConfig(), None, scout.storage, Clock()).coins["m"].first_mcap is None

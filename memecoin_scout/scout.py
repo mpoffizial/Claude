@@ -157,7 +157,8 @@ class Scout:
             coin = self.coins.get(row["mint"]) or self.storage.load_coin(row["mint"])
             if coin:
                 coin.candidate_since, coin.snapshot_id = row["ts"], row["id"]
-                coin.first_mcap = json.loads(row["features"]).get("mcap")
+                if not json.loads(row["blocks"]):
+                    coin.first_mcap = json.loads(row["features"]).get("mcap")
                 coin.evaluate_until = row["ts"] + self.config.candidate.max_watch_hours * HOUR
                 self.coins[coin.mint] = coin
         for row in reversed(self.storage.alerts(now - self.config.outcome.follow_days * DAY)):
@@ -542,9 +543,10 @@ class Scout:
             coin.snapshot_id = self.storage.add_snapshot(
                 coin.mint, now, coin.card.points, coin.blocks, features
             )
-            coin.first_mcap, coin.took_off = coin.market.mcap, False
             coin.candidate_since = now      # measure closely from here on
             coin.next_check = min(coin.next_check, now + MINUTE)
+        if coin.first_mcap is None and not coin.blocks:
+            coin.first_mcap = coin.market.mcap
         alive = True
         if self._worth_an_alert(coin, now):
             # Look at the facts once more right before the alert
@@ -676,8 +678,9 @@ class Scout:
 
     def _takes_off(self, coin: Coin) -> bool:
         """
-        Most new coins collapse within minutes. In the live test those that multiplied
-        after their first check, and were still clean, mostly went on to double again.
+        Most new coins collapse within minutes. In the live test about half of those that
+        multiplied after the first check they passed went on to double again. What happened
+        before does not count: a creator who holds almost everything can draw any price.
         """
         value, (enough, too_late) = coin.market.mcap or 0, self.config.alerts.take_off
         return bool(
@@ -694,7 +697,7 @@ class Scout:
         if self._takes_off(coin):
             kind = TAKE_OFF
             rise = coin.market.mcap / coin.first_mcap
-            coin.card.reasons.insert(0, f"Kurs seit der ersten Prüfung: {rise:.1f}x")
+            coin.card.reasons.insert(0, f"Kurs seit der ersten bestandenen Prüfung: {rise:.1f}x")
         if self._old(coin, now):
             kind = "ERWACHT"
         theme = self.tracker.theme(coin.name, coin.symbol)

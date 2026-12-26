@@ -174,7 +174,7 @@ def test_reports_a_coin_that_takes_off_later(result):
     assert alert["kind"] == "HEBT AB" and alert["score"] < 50
     assert 19_000 < alert["mcap"] < 40_000 and alert["peak_multiple"] > 4
     text = next(text for text in result["console"] if "HEBT AB: Quiet Otter" in text)
-    rise = re.search(r"Kurs seit der ersten Prüfung: (\d\.\d)x", text)
+    rise = re.search(r"Kurs seit der ersten bestandenen Prüfung: (\d\.\d)x", text)
     assert rise and 2.5 <= float(rise[1]) < 4      # it was worth 8,000 to 12,000 dollars then
 
 
