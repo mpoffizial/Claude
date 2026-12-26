@@ -42,7 +42,7 @@ class SourceConfig:
 
     dexscreener_rpm: float = 200        # official limit: 300 (tokens, search)
     dexscreener_lists_rpm: float = 40   # official limit: 60 (profiles, boosts, metas)
-    geckoterminal_rpm: float = 12       # sources disagree (5 to 30); slows down on HTTP 429
+    geckoterminal_rpm: float = 6        # measured; the documentation promises more
     pumpfun_rpm: float = 20
     rugcheck_rpm: float = 25
     solana_rpc_rpm: float = 30

@@ -39,7 +39,8 @@ class FakeCoin:
     freeze: bool = False
     socials: bool = True
     streamed: bool = True       # False: existed long before the bot
-    buyers: list = field(default_factory=list)
+    emptied: float = math.inf   # minute at which someone takes the money out of the pool
+    holders: list = field(default_factory=list)
 
     def cap(self, now: float) -> float:
         minute = (now - self.created) / 60
@@ -78,7 +79,7 @@ class FakeMarket:
         coin.mint = address(self.rng, "pump")
         coin.pair = address(self.rng)
         coin.creator = coin.creator or address(self.rng)
-        coin.buyers = coin.buyers or [address(self.rng) for _ in range(30)]
+        coin.holders = coin.holders or [address(self.rng) for _ in range(15)]
         self.coins[coin.mint] = coin
         return coin
 
@@ -94,7 +95,6 @@ class FakeMarket:
         app.router.add_get("/dex/{list}/latest/v1", self.dex_lists)
         app.router.add_get("/gecko/networks/solana/{list}", self.gecko_pools)
         app.router.add_get("/gecko/networks/solana/pools/multi/{pools}", self.gecko_multi)
-        app.router.add_get("/gecko/networks/solana/pools/{pool}/trades", self.gecko_trades)
         app.router.add_get("/rugcheck/v1/tokens/{mint}/report", self.rugcheck)
         app.router.add_post("/rpc", self.rpc)
         app.router.add_get("/google/trending/rss", self.google)
@@ -172,7 +172,9 @@ class FakeMarket:
             "pairCreatedAt": int(coin.created * 1000),
         }
         if coin.dex != "pumpfun":
-            pair["liquidity"] = {"usd": cap * 0.15, "base": 1, "quote": 1}
+            pair["liquidity"] = {"usd": 10_000 * math.sqrt(cap / 25_000), "base": 1, "quote": 1}
+            if now >= coin.created + coin.emptied * 60:     # leaves an absurd last price
+                pair |= {"liquidity": {"usd": 3.9}, "priceUsd": "0.3031", "marketCap": 303e6}
         if coin.socials:
             pair["info"] = {
                 "websites": [{"label": "Website", "url": "https://a.example"}],
@@ -238,13 +240,6 @@ class FakeMarket:
             {"data": [self._pool(c) for c in self.coins.values() if c.pair in wanted]}
         )
 
-    async def gecko_trades(self, request):
-        coin = next(c for c in self.coins.values() if c.pair == request.match_info["pool"])
-        return web.json_response({"data": [
-            {"attributes": {"tx_from_address": wallet, "kind": "buy", "volume_in_usd": "55.5"}}
-            for wallet in coin.buyers
-        ]})
-
     # -- safety --------------------------------------------------------------
 
     async def rugcheck(self, request):
@@ -257,7 +252,7 @@ class FakeMarket:
         holders += [{"address": address(self.rng), "owner": coin.creator, "pct": coin.dev}]
         holders += [
             {"address": address(self.rng), "owner": wallet, "pct": share, "insider": False}
-            for wallet in coin.buyers[:15]
+            for wallet in coin.holders
         ]
         return web.json_response({
             "mint": coin.mint, "creator": coin.creator, "rugged": False, "score_normalised": 10,

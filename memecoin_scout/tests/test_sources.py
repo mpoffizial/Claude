@@ -30,14 +30,16 @@ def test_names_from_strangers_are_cleaned():
     assert len(clean_text("a" * 500)) == 40
 
 
-def test_dexscreener_uses_the_deepest_pool_and_keeps_unknown_apart_from_zero():
+def test_dexscreener_uses_the_pool_that_counts_and_keeps_unknown_apart_from_zero():
     def pair(liquidity, price, **extra):
         return {
             "chainId": "solana", "dexId": "pumpswap", "pairAddress": POOL, "priceUsd": price,
             "baseToken": {"address": MINT, "name": "Moo", "symbol": "MOO"},
             "liquidity": {"usd": liquidity}, **extra,
         }
-    rows = [pair(10, "0.5"), pair(5000, "0.7", marketCap=9000), pair(20, "0.6"),
+    busy = {"volume": {"h1": 80_000}}
+    rows = [pair(10, "0.5"), pair(5000, "0.7", marketCap=9000), pair(20, "0.6", **busy),
+            pair(None, "0.4", dexId="pumpfun", **busy),     # the curve it came from
             {**pair(9e9, "1"), "chainId": "base"}, None, {"chainId": "solana"}]
     market = dexscreener.best_pairs(rows, 1.0)[MINT]
     assert (market.price, market.mcap, market.volume_h1, market.buys_m5) == (0.7, 9000, 0, 0)
@@ -46,7 +48,17 @@ def test_dexscreener_uses_the_deepest_pool_and_keeps_unknown_apart_from_zero():
     curve = pair(0, "0.1", dexId="pumpfun")
     del curve["liquidity"]
     market = dexscreener.parse_pair(curve, 1.0)
-    assert market.liquidity is None and market.on_curve
+    assert market.liquidity is None and market.on_curve and not market.drained
+
+
+def test_the_last_price_of_an_emptied_pool_is_worthless():
+    # Seen live: after the rug pull the coin was "worth" 303 million dollars
+    row = {
+        "chainId": "solana", "dexId": "pumpswap", "pairAddress": POOL, "priceUsd": "0.3031",
+        "baseToken": {"address": MINT}, "marketCap": 303_126_576, "liquidity": {"usd": 3.91},
+    }
+    assert dexscreener.parse_pair(row, 1.0).drained
+    assert not dexscreener.parse_pair({**row, "liquidity": {"usd": 8000}}, 1.0).drained
 
 
 def gecko_answer(dex: str) -> dict:
@@ -93,6 +105,7 @@ def test_rugcheck_ignores_pools_and_finds_the_creator():
     }
     data = safety_sources.parse_report(report, POOL, "")
     assert (data.top10_pct, data.max_holder_pct, data.dev_pct, data.insider_pct) == (10, 6, 6, 6)
+    assert data.top_wallets == [WALLET, "somebody"]
     assert data.freeze_authority and data.mint_authority is False
     assert data.danger_flags == ["RugCheck-Warnung: Copycat token"]
     # Locking a tiny second pool is an old trick; the pool that is traded counts

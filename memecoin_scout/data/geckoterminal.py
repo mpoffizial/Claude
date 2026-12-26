@@ -1,6 +1,6 @@
 """
-GeckoTerminal: unique buyers, who bought, new pools of all launchpads, history.
-Its rate limit is tight, so callers batch where the API allows it.
+GeckoTerminal: unique buyers and sellers, trending pools, price history.
+Only about 6 requests per minute are free, so callers ask for many pools at once.
 """
 
 from datetime import datetime
@@ -74,10 +74,6 @@ class GeckoTerminal:
     def __init__(self, api: Api):
         self._api = api
 
-    async def new_pools(self) -> list:
-        answer = await self._api.get(f"{NETWORK}/new_pools", {"include": "base_token", "page": 1})
-        return [launch for launch in map(pool_to_launch, parse_pools(answer)) if launch]
-
     async def trending_pools(self, duration: str = "5m", page: int = 1) -> list:
         return parse_pools(await self._api.get(
             f"{NETWORK}/trending_pools",
@@ -98,19 +94,6 @@ class GeckoTerminal:
         return {
             pool["pool"]: (pool["buyers_h1"], pool["sellers_h1"]) for pool in parse_pools(answer)
         }
-
-    async def buyers(self, pool: str) -> Optional[list]:
-        """Wallets among the latest 300 trades that bought at least $20 worth."""
-        answer = await self._api.get(f"{NETWORK}/pools/{pool}/trades")
-        if answer is None:
-            return None
-        bought: dict = {}
-        for item in as_list(as_dict(answer).get("data")):
-            trade = as_dict(as_dict(item).get("attributes"))
-            wallet = trade.get("tx_from_address")
-            if trade.get("kind") == "buy" and is_mint(wallet):
-                bought[wallet] = bought.get(wallet, 0.0) + num(trade.get("volume_in_usd"), 0.0)
-        return [wallet for wallet, usd in bought.items() if usd >= 20]
 
     async def candles(self, pool: str, timeframe: str = "hour", limit: int = 1000,
                       before: Optional[float] = None) -> list:

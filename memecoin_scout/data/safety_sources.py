@@ -61,6 +61,7 @@ def parse_report(report: dict, pair: str, creator: str, on_curve: bool = False) 
         people.append((share, owner, holder.get("insider") is True))
     if people:
         people.sort(reverse=True)
+        data.top_wallets = [owner for share, owner, _ in people if share > 0.05]
         data.top10_pct = sum(share for share, _, _ in people[:10])
         data.max_holder_pct = people[0][0]
         data.insider_pct = sum(share for share, _, insider in people if insider)

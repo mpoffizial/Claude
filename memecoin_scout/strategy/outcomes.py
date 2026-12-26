@@ -23,16 +23,21 @@ class Outcome:
 
 
 def measure(path: list, signal_ts: float, config: OutcomeConfig) -> Optional[Outcome]:
-    """path holds (timestamp, price), oldest first. None if the bot missed too much."""
+    """
+    path holds (timestamp, price), oldest first; a price of zero means that the
+    pool was emptied. None if the bot missed too much.
+    """
     start = signal_ts + config.reaction_seconds
     end = signal_ts + config.horizon_hours * 3600
-    path = [(ts, price) for ts, price in path if start <= ts <= end and price > 0]
+    path = [(ts, price) for ts, price in path if start <= ts <= end]
     if not path or path[0][0] > start + MAX_ENTRY_DELAY:
         return None
     times = [ts for ts, _ in path] + [end]
     if any(later - earlier > MAX_GAP for earlier, later in zip(times, times[1:])):
         return None
     entry = path[0][1]
+    if entry <= 0:      # gone before anyone could react
+        return Outcome(1.0, 0.0, -1.0)
     multiples = [price / entry for _, price in path]
     lasting = [min(pair) for pair in zip(multiples, multiples[1:])]
     return Outcome(

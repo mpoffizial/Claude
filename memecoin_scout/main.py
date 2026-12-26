@@ -82,11 +82,12 @@ async def run(config: ScoutConfig) -> None:
 
 
 def status_line(scout: Scout) -> str:
-    broken = [name for name, status in scout.source_status() if status.startswith("gestört")]
+    broken = [f"{name} {status}" for name, status in scout.source_status()
+              if status.startswith("gestört")]
     return (
         f"{scout.launches_seen} neue Coins, {len(scout.coins)} unter Beobachtung, "
         f"{scout.examined} genau geprüft, {len(scout.tracker.narratives)} Themenwellen"
-        + (f", gestört: {', '.join(broken)}" if broken else "")
+        + (f" | {', '.join(broken)}" if broken else "")
     )
 
 

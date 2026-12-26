@@ -62,6 +62,11 @@ def build_market(clock: Clock) -> tuple:
             caps=[(0, 5000), (15, 20_000), (30, 45_000), (90, 400_000), (150, 700_000)],
             trades=[(0, 400, 9, 5, 110)], top10=17, dev=1,
         )),
+        "emptied": market.add(FakeCoin(     # the creator takes the money out of the pool
+            "Turbo Toad", "TURBO", minute(60), dex="pumpswap",
+            caps=[(0, 20_000), (30, 60_000), (300, 90_000)], trades=[(0, 300, 14, 7, 120)],
+            top10=15, emptied=50,
+        )),
         "sleeper": market.add(FakeCoin(     # 20 days old, wakes up when the meme goes viral
             "Chill Guy", "CHILLGUY", minute(-20 * 1440), dex="pumpswap", streamed=False,
             caps=[(0, 40_000), (20 * 1440 + 40, 40_000), (20 * 1440 + 160, 400_000)],
@@ -75,7 +80,10 @@ def build_market(clock: Clock) -> tuple:
         ))
         for i, name in enumerate(["Moo Deng", "Baby Moo Deng", "MOODENG", "moo deng"] * 3)
     ]
-    market.topics = [("chill guy", minute(42)), ("skibidi owl", minute(2)), ("weather", 0.0)]
+    market.topics = [
+        ("chill guy", minute(42)), ("skibidi owl", minute(2)), ("turbo toad", minute(55)),
+        ("weather", 0.0),
+    ]
     market.outage = (minute(30), minute(33))
     return market, cast, followers
 
@@ -157,7 +165,7 @@ def test_finds_the_old_coin_that_wakes_up(result):
 
 
 def test_never_alerts_scams_duds_or_followers(result):
-    allowed = {result["cast"][name].mint for name in ("winner", "sleeper", "crash")}
+    allowed = {result["cast"][name].mint for name in ("winner", "sleeper", "crash", "emptied")}
     assert set(result["alerts"]) <= allowed
     snapshots, cast = result["snapshots"], result["cast"]
     assert any("Top 10" in reason for reason in snapshots[cast["rug"].mint]["blocks"])
@@ -167,6 +175,15 @@ def test_never_alerts_scams_duds_or_followers(result):
 def test_warns_when_an_alerted_coin_crashes(result):
     messages = result["market"].telegram
     assert any("Skibidi" in text and "unter dem Höchststand" in text for text in messages)
+
+
+def test_the_absurd_price_of_an_emptied_pool_is_no_profit(result):
+    coin = result["cast"]["emptied"]
+    alert = result["alerts"][coin.mint]
+    assert alert["last_multiple"] == 0 and alert["peak_multiple"] < 5
+    assert result["snapshots"][coin.mint]["end_multiple"] == 0
+    messages = [text for text in result["market"].telegram if "Turbo Toad" in text]
+    assert any("Liquidität wurde abgezogen" in text for text in messages)
 
 
 def test_messages_reach_the_phone_and_are_escaped(result):
@@ -182,7 +199,7 @@ def test_measures_what_became_of_the_coins(result):
     rug = result["snapshots"][result["cast"]["rug"].mint]
     assert rug["end_multiple"] < 0.05
     records = result["storage"].wallet_records(1, 1)
-    assert {row["wallet"] for row in records} >= set(result["cast"]["winner"].buyers)
+    assert {row["wallet"] for row in records} >= set(result["cast"]["winner"].holders)
 
 
 def test_survives_broken_sources(result):

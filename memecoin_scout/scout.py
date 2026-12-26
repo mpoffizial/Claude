@@ -105,13 +105,12 @@ class Scout:
             (5, self.stream.run),       # these two only return after an error
             (5, self.notifier.run),
             (2, self.refresh_markets),
-            (10, self.deep_checks),
+            (20, self.deep_checks),
             (10, self.update_narratives),
             (10, self.search_trends),
             (45, self.poll_pumpfun),
-            (90, self.poll_new_pools),
+            (60, self.poll_trending),
             (90, self.poll_promoted),
-            (180, self.poll_trending),
             (300, self.poll_trends),
             (600, self.housekeeping),
             *extra,
@@ -226,10 +225,6 @@ class Scout:
         for launch in await self.pumpfun.newest():
             self.discover(launch)
 
-    async def poll_new_pools(self) -> None:
-        for launch in await self.gecko.new_pools():
-            self.discover(launch)
-
     async def poll_trending(self) -> None:
         for pool in await self.gecko.trending_pools("5m"):
             launch = pool_to_launch(pool)
@@ -325,6 +320,8 @@ class Scout:
         before = coin.market
         if before is not None and market.buyers_h1 is None:     # refreshed in the deep check
             market.buyers_h1, market.sellers_h1 = before.buyers_h1, before.sellers_h1
+        if market.drained:
+            market.price = market.mcap = 0.0
         coin.market = market
         coin.peak_mcap = max(coin.peak_mcap, market.mcap or 0)
         changed = before is None
@@ -417,11 +414,9 @@ class Scout:
     async def _examine(self, coin: Coin, account: Optional[dict]) -> None:
         first_time = coin.snapshot_id is None
         await self._load_safety(coin, account, SAFETY_MAX_AGE)
-        if first_time and coin.pair and not knock_outs(coin, self.config.safety):
-            wallets = await self.gecko.buyers(coin.pair)
-            if wallets is not None:
-                coin.proven_wallets = len(self.proven.intersection(wallets))
-                self.storage.add_early_buyers(coin.mint, wallets)
+        if first_time and coin.safety.top_wallets:
+            coin.proven_wallets = len(self.proven.intersection(coin.safety.top_wallets))
+            self.storage.add_early_holders(coin.mint, coin.safety.top_wallets)
         features = self.evaluate(coin)
         now = self.clock.now()
         if first_time:
@@ -589,7 +584,7 @@ class Scout:
             self.storage.settle(table, row["id"], outcome)
             if table == "snapshots":
                 won = outcome and outcome.max_multiple >= outcome_config.winner_multiple
-                self.storage.credit_buyers(row["mint"], won, now)
+                self.storage.credit_holders(row["mint"], won, now)
                 coin = self.coins.get(row["mint"])
                 if coin:
                     coin.snapshot_id = None

@@ -10,6 +10,7 @@ CURVES = {
 
 
 DEAD_VOLUME = 300       # dollars per hour; below this nobody trades the coin any more
+EMPTY_POOL = 500        # dollars; with less in the pool nobody can sell anything
 
 
 def is_curve(dex: str) -> bool:
@@ -69,6 +70,14 @@ class Market:
         """Still on the launchpad's bonding curve, so there is no pool to drain yet."""
         return is_curve(self.dex)
 
+    @property
+    def drained(self) -> bool:
+        """
+        The money was pulled out of the pool. Whatever price is shown now, even a
+        hundredfold one, is a leftover at which nobody can sell.
+        """
+        return not self.on_curve and self.liquidity is not None and self.liquidity < EMPTY_POOL
+
 
 @dataclass
 class SafetyData:
@@ -87,6 +96,7 @@ class SafetyData:
     dev_pct: Optional[float] = None
     insider_pct: Optional[float] = None
     holders: Optional[float] = None
+    top_wallets: list = field(default_factory=list)         # biggest holders, no pools
     lp_locked_pct: Optional[float] = None
 
 

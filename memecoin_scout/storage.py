@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     max_multiple REAL, end_multiple REAL, exit_return REAL, settled INTEGER DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS early_buyers (
+CREATE TABLE IF NOT EXISTS early_holders (
     mint TEXT, wallet TEXT, PRIMARY KEY (mint, wallet)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS wallets (
@@ -218,23 +218,23 @@ class Storage:
 
     # -- wallets -------------------------------------------------------------
 
-    def add_early_buyers(self, mint: str, wallets: list) -> None:
+    def add_early_holders(self, mint: str, wallets: list) -> None:
         self.db.executemany(
-            "INSERT OR IGNORE INTO early_buyers VALUES (?,?)", [(mint, w) for w in wallets]
+            "INSERT OR IGNORE INTO early_holders VALUES (?,?)", [(mint, w) for w in wallets]
         )
 
-    def credit_buyers(self, mint: str, won: Optional[bool], ts: float) -> None:
-        """Move the result of a finished coin into the record of its early buyers."""
+    def credit_holders(self, mint: str, won: Optional[bool], ts: float) -> None:
+        """Move the result of a finished coin into the record of its early holders."""
         if won is not None:
             self.db.execute(
                 """INSERT INTO wallets
-                   SELECT wallet, 1, ?, ? FROM early_buyers WHERE mint = ?
+                   SELECT wallet, 1, ?, ? FROM early_holders WHERE mint = ?
                    ON CONFLICT (wallet) DO UPDATE SET
                      buys = buys + 1, wins = wins + excluded.wins,
                      last_seen = excluded.last_seen""",
                 (int(won), ts, mint),
             )
-        self.db.execute("DELETE FROM early_buyers WHERE mint = ?", (mint,))
+        self.db.execute("DELETE FROM early_holders WHERE mint = ?", (mint,))
 
     def wallet_records(self, min_buys: int, min_wins: int) -> list:
         return self._all(

@@ -211,6 +211,14 @@ def test_only_lasting_peaks_count():
     assert measure(path(2, 1, 0.5, 0.1, 0.1, 0.1), 0, config).max_multiple == 1
 
 
+def test_an_emptied_pool_is_a_total_loss():
+    config = OutcomeConfig(horizon_hours=1)
+    outcome = measure(path(1, 3, 3, 0, 0, 0), 0, config)
+    assert (outcome.max_multiple, outcome.end_multiple) == (3, 0)
+    assert outcome.exit_return < 0.5
+    assert measure(path(0, 0, 0, 0, 0, 0), 0, config).exit_return == -1
+
+
 def test_offline_times_are_not_counted_as_results():
     config = OutcomeConfig(horizon_hours=4)
     assert measure([], 0, config) is None

@@ -53,17 +53,24 @@ def parse_pair(row: dict, now: float) -> Optional[Market]:
 
 
 def best_pairs(rows: list, now: float) -> dict:
-    """Pick the pool that counts per coin: the deepest one, else the busiest."""
+    """
+    Pick the pool that counts per coin: the busiest one with money in it. Right
+    after a graduation that is the new pool, although the curve had more volume.
+    """
     best: dict = {}
     for row in rows:
         market = parse_pair(as_dict(row), now)
         if market is None:
             continue
         current = best.get(market.mint)
-        rank = (market.liquidity or 0, market.volume_h24 or 0)
-        if current is None or rank > (current.liquidity or 0, current.volume_h24 or 0):
+        if current is None or _rank(market) > _rank(current):
             best[market.mint] = market
     return best
+
+
+def _rank(market: Market) -> tuple:
+    funded = market.liquidity is not None and not market.drained
+    return funded, market.volume_h1, market.volume_h24
 
 
 class DexScreener:

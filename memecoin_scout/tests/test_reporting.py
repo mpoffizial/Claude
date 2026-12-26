@@ -32,10 +32,10 @@ def test_creator_and_wallet_records():
     for number, multiple in enumerate((8.0, 1.0)):
         coin = make_coin(f"m{number}", seen=1000.0 + number)
         storage.save_coin(coin)
-        storage.add_early_buyers(coin.mint, ["w1", "w1", f"w{number + 2}"])
+        storage.add_early_holders(coin.mint, ["w1", "w1", f"w{number + 2}"])
         row = storage.add_snapshot(coin.mint, coin.first_seen, 50, [], {})
         storage.settle("snapshots", row, Outcome(multiple, 1.0, 0.0))
-        storage.credit_buyers(coin.mint, multiple >= 5, 2000.0)
+        storage.credit_holders(coin.mint, multiple >= 5, 2000.0)
     assert storage.creator_record("dev", 5000) == (2, 1)
     assert storage.creator_record("", 5000) == (None, None)
     assert {r["wallet"]: (r["buys"], r["wins"]) for r in storage.wallet_records(1, 0)} == {

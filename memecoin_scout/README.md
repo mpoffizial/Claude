@@ -78,8 +78,8 @@ nachgemessen. Daraus entstehen drei Dinge:
   damit mindestens 5x gemacht haben.
 - **Ein Lernmodell:** Es wird nur an Coins getestet, die es nie gesehen hat, und fließt erst dann
   in die Punktzahl ein, wenn es dort klar besser ist als das feste Punktesystem.
-- **Gewinner-Wallets und Gewinner-Themen:** Wer früh in mehreren Gewinnern war und welche Themen
-  zuletzt liefen.
+- **Gewinner-Wallets und Gewinner-Themen:** Wer früh große Anteile an mehreren Gewinnern hielt und
+  welche Themen zuletzt liefen.
 
 Dafür braucht er mindestens 400 geprüfte Coins mit 30 Gewinnern. **Die Startgewichte sind aus
 Studien abgeleitete Annahmen und noch nicht bewiesen.** Ob der Bot wirklich besser ist als Zufall,

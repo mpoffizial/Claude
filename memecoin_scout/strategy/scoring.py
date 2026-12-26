@@ -46,7 +46,7 @@ FEATURES = {
     "copies": "Coins mit gleichem Namen",
     "creator_launches": "frühere Coins des Erstellers",
     "creator_wins": "Gewinner des Erstellers",
-    "proven_wallets": "Gewinner-Wallets unter Käufern",
+    "proven_wallets": "Gewinner-Wallets unter den Haltern",
     "migrated": "schon an der Börse",
 }
 
