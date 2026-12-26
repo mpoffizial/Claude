@@ -149,6 +149,7 @@ und kein Beweis. Mit der ersten Hälfte wurden die Punkte eingestellt, die zweit
   den neuen Daten 3 von 7. Wer bei den neuen immer eine Minute später gekauft und 30 % unter dem
   Hoch verkauft hätte, hätte im Schnitt 4 % verloren. Ein gemeldeter Coin verlor nach fünf Minuten
   99 %. Die Lücke, durch die er rutschte, ist geschlossen, aber es wird andere geben.
+- **ERWACHT.** Kam im Live-Test nicht vor und ist nur am simulierten Markt geprüft.
 
 **Rückblick auf große Coins.** `winners` hat 18 Coins untersucht, die über 1 Mio. $ wert wurden. Der
 typische war eine Stunde nach dem Börsengang rund 57.000 $ wert, brauchte 19 Stunden bis 1 Mio. $ und
