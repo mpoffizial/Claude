@@ -1,0 +1,163 @@
+"""Parsers for the external sources and the HTTP layer."""
+
+import asyncio
+
+import aiohttp
+from aiohttp import web
+
+from memecoin_scout.data import dexscreener, geckoterminal, launches, safety_sources, trends
+from memecoin_scout.data.http import Api
+from memecoin_scout.utils import Clock, clean_text
+
+MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"
+POOL = "9wFFyRfZBsuAha4YcuxcXLKwMxJR43S7fPfQLusDBzvT"
+WALLET = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T"
+
+
+def test_stream_launch():
+    message = {
+        "txType": "create", "mint": MINT, "name": "Moo Deng", "symbol": "MOO",
+        "traderPublicKey": WALLET, "initialBuy": 50_000_000, "bondingCurveKey": POOL,
+    }
+    launch = launches.parse_stream_launch(message, 123.0)
+    assert (launch.name, launch.dev_pct, launch.pair, launch.created_at) == ("Moo Deng", 5, POOL, 123)
+    assert launches.parse_stream_launch({**message, "mint": "<script>"}, 1) is None
+    assert launches.parse_stream_launch({"message": "subscribed"}, 1) is None
+
+
+def test_names_from_strangers_are_cleaned():
+    assert clean_text("\x1b[31mred\u202egnp.exe\n\n x") == "[31mred gnp.exe x"
+    assert len(clean_text("a" * 500)) == 40
+
+
+def test_dexscreener_uses_the_deepest_pool_and_keeps_unknown_apart_from_zero():
+    def pair(liquidity, price, **extra):
+        return {
+            "chainId": "solana", "dexId": "pumpswap", "pairAddress": POOL, "priceUsd": price,
+            "baseToken": {"address": MINT, "name": "Moo", "symbol": "MOO"},
+            "liquidity": {"usd": liquidity}, **extra,
+        }
+    rows = [pair(10, "0.5"), pair(5000, "0.7", marketCap=9000), pair(20, "0.6"),
+            {**pair(9e9, "1"), "chainId": "base"}, None, {"chainId": "solana"}]
+    market = dexscreener.best_pairs(rows, 1.0)[MINT]
+    assert (market.price, market.mcap, market.volume_h1, market.buys_m5) == (0.7, 9000, 0, 0)
+    assert market.buyers_h1 is None and not market.on_curve
+
+    curve = pair(0, "0.1", dexId="pumpfun")
+    del curve["liquidity"]
+    market = dexscreener.parse_pair(curve, 1.0)
+    assert market.liquidity is None and market.on_curve
+
+
+def gecko_answer(dex: str) -> dict:
+    return {
+        "data": [{
+            "attributes": {
+                "address": POOL, "name": "MOO / SOL", "pool_created_at": "2026-12-01T10:00:00Z",
+                "base_token_price_usd": "0.001", "fdv_usd": "1000000",
+                "transactions": {"h1": {"buys": 90, "buyers": 60, "sellers": 40}},
+            },
+            "relationships": {
+                "base_token": {"data": {"id": f"solana_{MINT}"}}, "dex": {"data": {"id": dex}},
+            },
+        }],
+        "included": [{"id": f"solana_{MINT}", "attributes": {"name": "Moo Deng", "symbol": "MOO"}}],
+    }
+
+
+def test_geckoterminal_pools():
+    pool = geckoterminal.parse_pools(gecko_answer("pump-fun"))[0]
+    assert (pool["name"], pool["buyers_h1"], pool["fdv"]) == ("Moo Deng", 60, 1_000_000)
+    assert geckoterminal.pool_to_launch(pool).created_at == 1796119200
+    # A new exchange pool says nothing about the age of the coin
+    pool = geckoterminal.parse_pools(gecko_answer("pumpswap"))[0]
+    assert geckoterminal.pool_to_launch(pool).created_at is None
+    assert geckoterminal.parse_pools(None) == geckoterminal.parse_pools({"data": [None]})[1:] == []
+
+
+def test_rugcheck_ignores_pools_and_finds_the_creator():
+    report = {
+        "creator": WALLET, "rugged": False, "score_normalised": 33, "totalHolders": 812,
+        "token": {"mintAuthority": None, "freezeAuthority": WALLET},
+        "knownAccounts": {"amm-owner": {"name": "Raydium", "type": "AMM"}},
+        "topHolders": [
+            {"address": "x1", "owner": "amm-owner", "pct": 30},
+            {"address": "x2", "owner": POOL, "pct": 25},
+            {"address": "x3", "owner": WALLET, "pct": 6, "insider": True},
+            {"address": "x4", "owner": "somebody", "pct": 4},
+        ],
+        "markets": [{"lp": {"lpLockedPct": 0}}, {"lp": {"lpLockedPct": 100}}, {"lp": None}],
+        "risks": [{"name": "Low Liquidity", "level": "danger"},
+                  {"name": "Copycat token", "level": "danger"}, {"name": "x", "level": "warn"}],
+    }
+    data = safety_sources.parse_report(report, POOL, "")
+    assert (data.top10_pct, data.max_holder_pct, data.dev_pct, data.insider_pct) == (10, 6, 6, 6)
+    assert data.freeze_authority and data.mint_authority is False
+    assert data.danger_flags == ["Copycat token"] and data.lp_locked_pct == 100
+    # The chain is right, even if RugCheck answers from an old cache
+    merged = safety_sources.merge_onchain(data, {"mintAuthority": WALLET, "freezeAuthority": None})
+    assert merged.mint_authority and not merged.freeze_authority
+
+
+def test_dangerous_token_extensions():
+    info = {"extensions": [
+        {"extension": "metadataPointer", "state": {"authority": WALLET}},
+        {"extension": "permanentDelegate", "state": {"delegate": WALLET}},
+        {"extension": "transferFeeConfig", "state": {
+            "transferFeeConfigAuthority": None,
+            "newerTransferFee": {"transferFeeBasisPoints": 500},
+        }},
+        {"extension": "transferHook", "state": {"programId": None}},
+    ]}
+    assert len(safety_sources.dangerous_extensions(info)) == 2
+    assert safety_sources.dangerous_extensions({}) == []
+
+
+def test_trend_feeds():
+    google = """<rss xmlns:ht="https://trends.google.com/trending/rss"><channel><item>
+        <title>chill guy</title><ht:approx_traffic>50,000+</ht:approx_traffic>
+        </item></channel></rss>"""
+    topic = trends.parse_google_trends(google, 5.0)[0]
+    assert (topic.label, topic.weight) == ("chill guy", 0.8)
+    assert topic.matches("Just A Chill Guy", "CHILL") and topic.matches("x", "CHILLGUY")
+    assert not topic.matches("Chill Dog", "CHILL")
+
+    news = "<rss><channel><item><title>What Is ‘Moo Deng’ And Why?</title></item></channel></rss>"
+    assert [t.label for t in trends.parse_knowyourmeme(news, 5.0, False)] == ["Moo Deng"]
+    assert trends.parse_google_trends("<html>Access denied", 5.0) == []
+    assert trends.parse_bluesky({"trends": [{"displayName": "Penguins"}]}, 5.0)[0].weight == 0.3
+
+
+def test_http_backs_off_and_recovers():
+    async def scenario():
+        answers = iter([429, 200] + [500] * 6 + [200])
+        calls = []
+
+        async def handler(request):
+            calls.append(request.path)
+            return web.json_response({"fine": True}, status=next(answers))
+
+        app = web.Application()
+        app.router.add_get("/{path}", handler)
+        runner = web.AppRunner(app, shutdown_timeout=0.1)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        clock = Clock(speed=1000)
+        async with aiohttp.ClientSession() as session:
+            port = site._server.sockets[0].getsockname()[1]
+            api = Api("Test", f"http://127.0.0.1:{port}", 600, session, clock)
+            assert api.status == "wartet"
+            assert await api.get("/a") == {"fine": True}        # waited, then tried again
+            assert api.limiter.interval > api.limiter.base_interval
+            for _ in range(3):
+                assert await api.get("/b") is None
+            assert api.status.startswith("gestört")
+            before = len(calls)
+            assert await api.get("/c") is None                  # paused: no request is sent
+            assert len(calls) == before
+            await clock.sleep(20)
+            assert await api.get("/d") == {"fine": True}
+            assert api.status == "ok"
+        await runner.cleanup()
+    asyncio.run(scenario())

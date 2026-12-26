@@ -1,0 +1,7 @@
+aiohttp>=3.9
+numpy>=1.24
+
+# Live dashboard in the terminal (optional)
+rich>=13
+
+# Tests: pip install pytest
