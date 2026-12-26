@@ -87,6 +87,14 @@ class DexScreener:
         rows = await self._api.get(f"/tokens/v1/solana/{','.join(mints[:MAX_ADDRESSES])}")
         return None if rows is None else best_pairs(as_list(rows), self._clock.now())
 
+    async def best_pool(self, mint: str) -> Optional[Market]:
+        """
+        The market of one coin, chosen from all its pools. markets() can not do that:
+        DexScreener names only one pool per coin there, and sometimes the wrong one.
+        """
+        rows = await self._api.get(f"/token-pairs/v1/solana/{mint}")
+        return best_pairs(as_list(rows), self._clock.now()).get(mint)
+
     async def search(self, query: str) -> Optional[dict]:
         """Markets of coins with a matching name. None if the request failed."""
         answer = await self._api.get("/latest/dex/search", {"q": query})

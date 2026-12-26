@@ -44,6 +44,7 @@ class FakeCoin:
     farm: bool = False          # one person with many wallets, all filled with the same amount
     socials: bool = True
     streamed: bool = True       # False: existed long before the bot
+    side_pool: str = ""         # a dead pool that DexScreener names instead of the real one
     emptied: float = math.inf   # minute at which someone takes the money out of the pool
     holders: list = field(default_factory=list)
 
@@ -95,6 +96,7 @@ class FakeMarket:
         app.router.add_get("/ws", self.stream)
         app.router.add_get("/pumpfun/coins/search-unrestricted", self.pumpfun)
         app.router.add_get("/dex/tokens/v1/solana/{mints}", self.dex_tokens)
+        app.router.add_get("/dex/token-pairs/v1/solana/{mint}", self.dex_pools)
         app.router.add_get("/dex/latest/dex/search", self.dex_search)
         app.router.add_get("/dex/metas/trending/v1", self.dex_metas)
         app.router.add_get("/dex/{list}/latest/v1", self.dex_lists)
@@ -197,7 +199,22 @@ class FakeMarket:
         assert len(mints) <= 30
         # New coins only show up after a short delay
         found = [self.coins[m] for m in mints if m in self.coins]
-        return web.json_response([self._pair(c) for c in found if now - c.created > 45])
+        return web.json_response([
+            self._side_pool(c) if c.side_pool else self._pair(c)
+            for c in found if now - c.created > 45
+        ])
+
+    def _side_pool(self, coin: FakeCoin) -> dict:
+        return self._pair(coin) | {
+            "dexId": "meteoradbc", "pairAddress": coin.side_pool, "liquidity": None,
+            "priceUsd": "0.0000000001505", "priceNative": "0.0000000000025", "marketCap": 0.15,
+            "txns": {}, "volume": {"h24": 0.03}, "priceChange": {},
+        }
+
+    async def dex_pools(self, request):
+        coin = self.coins[request.match_info["mint"]]
+        side = [self._side_pool(coin)] if coin.side_pool else []
+        return web.json_response(side + [self._pair(coin)])
 
     async def dex_search(self, request):
         words = request.query["q"].lower().split()

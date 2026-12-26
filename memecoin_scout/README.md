@@ -38,7 +38,8 @@ Kosten und API-Schlüssel gibt es keine, alle Datenquellen sind frei zugänglich
 | `python -m memecoin_scout winners` | Wie haben große Coins angefangen? (dauert 10 bis 30 Minuten) |
 
 Der Bot muss laufen, um etwas zu finden, am besten Tag und Nacht (ein alter Laptop oder ein
-kleiner Server reicht). In der ersten Stunde lernt er, welche Themen normal sind.
+kleiner Server reicht). In der ersten Stunde lernt er, welche Themen normal sind. Er lädt etwa
+1 bis 2 GB am Tag herunter, also besser nicht über mobiles Internet laufen lassen.
 
 ## Die Strategie
 
@@ -75,6 +76,10 @@ Gemeldet werden nur die Besten: In den ersten Stunden braucht ein Coin mindesten
 vergleicht der Bot ihn mit allen Coins der letzten 24 Stunden und meldet nur etwa die 24 besten am
 Tag. Mit jeder Meldung steigt die Hürde für die nächste Stunde ein wenig.
 
+Gemeldete Coins beobachtet der Bot eine Woche lang weiter. Er schreibt dir bei 2x, 5x, 10x und so
+weiter und warnt einmal, sobald der Kurs 30 % unter seinem Höchststand liegt oder die Liquidität
+abgezogen wird.
+
 ### Betrugsfilter
 
 Ein einziger Treffer reicht, und der Coin wird nicht gemeldet:
@@ -103,9 +108,28 @@ nachgemessen. Daraus entstehen drei Dinge:
 - **Gewinner-Wallets und Gewinner-Themen:** Wer früh große Anteile an mehreren Gewinnern hielt und
   welche Themen zuletzt liefen.
 
-Dafür braucht er mindestens 400 geprüfte Coins mit 30 Gewinnern. **Die Startgewichte sind aus
-Studien abgeleitete Annahmen und noch nicht bewiesen.** Ob der Bot wirklich besser ist als Zufall,
-sagt dir `report` nach etwa 30 ausgewerteten Meldungen, auch wenn die Antwort Nein lautet.
+Dafür braucht er mindestens 400 geprüfte Coins mit 30 Gewinnern, also etwa zwei Tage Dauerbetrieb.
+**Die Startgewichte stammen aus Studien und einem kurzen Live-Test und sind nicht bewiesen.** Ob der
+Bot wirklich besser ist als Zufall, sagt dir `report` nach etwa 30 ausgewerteten Meldungen, auch
+wenn die Antwort Nein lautet.
+
+## Was der Live-Test gezeigt hat
+
+Am 26.12.2026 lief der Bot gut zwei Stunden am echten Markt. Das ist eine kleine Stichprobe und
+kein Beweis. Die Punkte wurden danach angepasst, deshalb sind die Zahlen auch keine unabhängige
+Trefferquote. Einiges war trotzdem deutlich:
+
+- **Menge:** Rund 60 neue Coins pro Minute, davon blieben nach allen Filtern etwa 40 pro Stunde.
+- **Aufsteiger:** Von 29 jungen Coins, die den Betrugsfilter bestanden, erreichten 5 mindestens das
+  Doppelte und 3 davon das 8- bis 16-Fache. Fast alle anderen verloren.
+- **Tempo:** Alle 5 Coins mit mehr als 135 neuen Käufern pro Minute stiegen um mindestens 50 %. Von
+  14 Coins mit weniger als 80 verdoppelte sich keiner.
+- **Absturz:** Das Hoch kam meist 5 bis 20 Minuten nach dem Fund. Danach fielen viele Aufsteiger um
+  80 bis 90 %. Einer stand bei 13,7x und eine halbe Stunde später bei 0,1x.
+- **Ausstieg:** Ein enger Ausstieg (30 % unter dem Höchststand) war in jeder Gruppe besser als ein
+  weiter oder gar keiner. Darauf beruht die Warnung des Bots.
+- **Betrugsfilter:** Von den gesperrten jungen Coins verloren 64 % binnen 20 Minuten mindestens
+  90 %, von den übrigen 7 %.
 
 ## Worauf die Strategie beruht
 
@@ -125,7 +149,8 @@ Die Quellen wurden über Suchergebnisse ausgewertet und nicht alle im Original g
 ## Grenzen
 
 - Nur Solana, weil dort fast alle neuen Meme-Coins entstehen.
-- Profi-Bots kaufen in Sekunden. Dieser Bot braucht ein paar Minuten, um Betrug auszusortieren.
+- Profi-Bots kaufen in Sekunden. Dieser Bot prüft einen Coin meist ein bis drei Minuten nach dem
+  Start, weil er erst echte Nachfrage abwartet und Betrug aussortiert.
 - TikTok, X und Reddit lassen sich nicht frei abfragen. Trends von dort sieht der Bot erst,
   wenn sie bei Coin-Startern, Google, Bluesky oder KnowYourMeme ankommen.
 - Alle Quellen sind kostenlos und können sich ändern oder ausfallen. Der Bot läuft dann mit den

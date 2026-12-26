@@ -38,10 +38,51 @@ def test_a_new_coin_is_noticed_on_the_chain_before_dexscreener_shows_the_price()
     coins = [Coin(mint, "Moo", "MOO", "x", now, created_at=now - 60, pair=pair, next_check=now + 30)
              for mint, pair in (("m", "p"), ("quiet", "q"))]
     scout.coins = {coin.mint: coin for coin in coins}
-    asyncio.run(scout.watch_new_coins())
+    asyncio.run(scout.watch_live())
     assert coins[0].candidate_since and round(coins[0].market.mcap) == 24_000
     assert round(coins[0].market.change_h1) == 700      # 100 % up, and four times that since
     assert coins[1].market is None and coins[1].live_checked
+
+
+def test_reported_coins_are_followed_on_the_chain():
+    """Seen live: with a look every 30 seconds the warning came at -53 % instead of -30 %."""
+    scout, messages = make_scout(), []
+    scout.notifier.send = messages.append
+    now = scout.clock.now()
+    coin = Coin("m", "Moo", "MOO", "x", now, pair="p", candidate_since=now)
+    coin.market, coin.alerted_at, coin.alert_price = make_market(), now, 1e-7 * 60
+    scout.coins = {"m": coin}
+    for price, told in ((1.9e-7, 0), (2.1e-7, 1), (1.6e-7, 1), (1.4e-7, 2), (1e-7, 2)):
+        scout.chain.curve_prices = lambda addresses, p=price: asyncio.sleep(0, {"p": p})
+        asyncio.run(scout.watch_live())
+        assert len(messages) == told
+    assert "2.1x" in messages[0] and "33 % unter dem Höchststand" in messages[1]
+
+    coin.market.dex = "pumpswap"        # it moved to an exchange, the curve is history
+    scout.chain.curve_prices = lambda addresses: asyncio.sleep(0, dict.fromkeys(addresses, 9e-7))
+    asyncio.run(scout.watch_live())
+    assert round(coin.market.price / coin.alert_price, 3) == 1
+
+
+def test_a_dead_pool_on_the_side_does_not_replace_the_real_one():
+    """Seen live: DexScreener answers with 0.00000000015 dollars although the coin is busy."""
+    def pool(address, dex, liquidity, price):
+        return Market("m", address, dex, 0.0, price, liquidity=liquidity, volume_h1=50_000.0)
+    real, asked = pool("real", "pumpswap", 30_000.0, 5e-4), []
+
+    async def best_pool(mint):
+        asked.append(mint)
+        return real
+    for answer, expected in (
+        (pool("side", "meteoradbc", None, 1.5e-10), real), (pool("side", "meteora", 0.2, 3e-4), real),
+        (new := pool("new", "raydium", 9000.0, 4e-4), new), (same := pool("p", "pumpfun", None, 2e-5), same),
+    ):
+        scout, asked[:] = make_scout(market=answer), []
+        scout.dex.best_pool = best_pool
+        coin = Coin("m", "Moo", "MOO", "x", 0.0, pair="p", watched_since=scout.clock.now())
+        asyncio.run(scout._refresh_batch([coin]))
+        assert coin.market is expected and bool(asked) == (expected is real)
+        assert coin.pair == expected.pair
 
 
 def test_a_coin_that_has_collapsed_meanwhile_is_not_examined():

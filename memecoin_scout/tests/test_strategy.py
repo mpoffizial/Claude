@@ -268,6 +268,14 @@ def test_only_lasting_peaks_count():
     outcome = measure(path(2, 4, 40, 6, 5, 1), 0, config)
     assert (outcome.max_multiple, outcome.end_multiple) == (3, 0.5)
     assert measure(path(2, 1, 0.5, 0.1, 0.1, 0.1), 0, config).max_multiple == 1
+    # Nor can anyone sell at a price that was gone a minute later
+    assert measure(path(2, 2, 900, 2, 2, 2), 0, config).exit_return < 0
+
+
+def test_reported_coins_gain_nothing_from_being_checked_more_often():
+    config = OutcomeConfig(horizon_hours=0.1)
+    often = [(60.0 + i * 5, 1 + 4 * (24 <= i < 30)) for i in range(60)]     # high for 30 seconds
+    assert measure(often, 0, config).max_multiple == measure(often[::12], 0, config).max_multiple == 1
 
 
 def test_an_emptied_pool_is_a_total_loss():

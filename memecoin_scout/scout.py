@@ -2,7 +2,7 @@
 The scout: connects discovery, traction filter, deep check, alerts and learning.
 
   launch stream / lists / trend search
-        -> new coins: live price from the chain every five seconds
+        -> new and reported coins: live price from the chain every five seconds
         -> market data every minute at first, then less often
         -> cheap traction filter (most coins end here)
         -> deep check: unique buyers, holders, scam filter, score
@@ -109,7 +109,7 @@ class Scout:
             (5, self.stream.run),       # these two only return after an error
             (5, self.notifier.run),
             (2, self.refresh_markets),
-            (5, self.watch_new_coins),
+            (5, self.watch_live),
             (5, self.examine_new),
             (30, self.examine_again),
             (10, self.update_narratives),
@@ -285,26 +285,40 @@ class Scout:
 
     # -- market data ---------------------------------------------------------
 
-    async def watch_new_coins(self) -> None:
+    async def watch_live(self) -> None:
         """
-        Notice on the chain itself when people start to buy a new coin. DexScreener
-        would only be asked again after half a minute, and then answers with old prices.
+        Notice on the chain itself when people start to buy a new coin, and what happens
+        to a coin that was just reported. DexScreener would only be asked again after
+        half a minute, and then answers with old prices.
         """
         if self.sol_usd is None:        # known as soon as DexScreener has answered once
             return
-        now, due = self.clock.now(), []
-        for coin in self.coins.values():
-            on_curve = coin.pair and (coin.market is None or coin.market.on_curve)
-            if on_curve and coin.candidate_since is None and coin.created_at is not None:
-                age = now - coin.created_at
-                if age < LIVE_WATCH and now - coin.live_checked >= age / 20:
-                    coin.live_checked = now
-                    due.append(coin)
+        now = self.clock.now()
+        due = [coin for coin in self.coins.values() if self._live_check_due(coin, now)]
         prices = await self.chain.curve_prices([coin.pair for coin in due])
         enough = self.config.candidate.min_mcap_usd / LAUNCHPAD_SUPPLY / self.sol_usd
-        wanted = [coin for coin in due if prices.get(coin.pair, 0) >= enough]
+        wanted = []
+        for coin in due:
+            coin.live_checked, price = now, prices.get(coin.pair, 0)
+            if coin.alerted_at is None:
+                if price >= enough:
+                    wanted.append(coin)
+            elif price and coin.market.on_curve and coin.market.price_sol:
+                coin.market.move_to(price)
+                self._follow_alert(coin)
         for start in range(0, len(wanted), MAX_ADDRESSES):
             await self._refresh_batch(wanted[start:start + MAX_ADDRESSES], live=True)
+
+    @staticmethod
+    def _live_check_due(coin: Coin, now: float) -> bool:
+        if not coin.pair or (coin.market and not coin.market.on_curve):
+            return False
+        if coin.alerted_at:
+            return coin.market is not None and now - coin.alerted_at < HOUR
+        if coin.candidate_since or coin.created_at is None:
+            return False
+        age = now - coin.created_at
+        return age < LIVE_WATCH and now - coin.live_checked >= age / 20
 
     async def _update_prices(self, markets: Iterable[Market]) -> None:
         """
@@ -330,16 +344,31 @@ class Scout:
 
     async def _refresh_batch(self, batch: list, live: bool = False) -> None:
         markets = await self.dex.markets([coin.mint for coin in batch])
-        if markets:
-            await self._update_prices(
-                markets[coin.mint] for coin in batch
-                if (live or coin.candidate_since) and coin.mint in markets
-            )
-        for coin in batch:
-            if markets is None:
+        if markets is None:
+            for coin in batch:
                 coin.next_check = self.clock.now() + 20
-            else:
-                self.apply_market(coin, markets.get(coin.mint))
+            return
+        for coin in batch:
+            if self._is_side_pool(coin, markets.get(coin.mint)):
+                markets[coin.mint] = await self.dex.best_pool(coin.mint)
+        found = [(coin, markets.get(coin.mint)) for coin in batch]
+        await self._update_prices(
+            market for coin, market in found if market and (live or coin.candidate_since)
+        )
+        for coin, market in found:
+            self.apply_market(coin, market)
+
+    @staticmethod
+    def _is_side_pool(coin: Coin, market: Optional[Market]) -> bool:
+        """
+        For some coins DexScreener answers with a dead pool on the side and its absurd
+        price, although all the trading happens in the pool we know. A real move to an
+        exchange looks different: the new pool is not a curve, and it is full of money.
+        """
+        return bool(
+            market and coin.pair and market.pair != coin.pair
+            and (market.on_curve or market.drained)
+        )
 
     def apply_market(self, coin: Coin, market: Optional[Market]) -> None:
         now = self.clock.now()
@@ -352,7 +381,7 @@ class Scout:
             if coin.snapshot_id or coin.alerted_at:
                 self.storage.add_price(coin.mint, now, market.price)
             if coin.alerted_at:
-                self._follow_alert(coin, now)
+                self._follow_alert(coin)
             elif coin.candidate_since is None and is_candidate(coin, now, self.config.candidate):
                 coin.candidate_since = now
                 coin.evaluate_until = now + self.config.candidate.max_watch_hours * HOUR
@@ -554,7 +583,7 @@ class Scout:
     async def check(self, mint: str) -> Optional[Coin]:
         """Examine a single coin on request."""
         coin = self.coins.get(mint) or self.discover(Launch(mint, "", "", "check"))
-        market = (await self.dex.markets([mint]) or {}).get(mint)
+        market = await self.dex.best_pool(mint)
         if coin is None or market is None:
             return None
         await self._update_prices([market])
@@ -617,7 +646,7 @@ class Scout:
         """The same rule that the report calculates with."""
         return multiple <= peak * (1 - self.config.outcome.trailing_stop)
 
-    def _follow_alert(self, coin: Coin, now: float) -> None:
+    def _follow_alert(self, coin: Coin) -> None:
         multiple = coin.market.price / coin.alert_price
         coin.alert_peak = max(coin.alert_peak, multiple)
         steps = self.config.alerts.milestones
