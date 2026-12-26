@@ -172,8 +172,17 @@ def test_market_signs_block_the_coin():
     fresh = make_coin(age_minutes=5, dex="pumpfun", buyers_h1=606, sellers_h1=600, buys_h1=610)
     fresh.safety.holders = 48
     assert "aber nur 48 Halter" in knock_outs(fresh, config)[0]
+    fresh.safety.holders, fresh.safety.top10_pct = 600, 0.2     # the curve holds the rest
+    assert knock_outs(fresh, config) == ["Alles schon verkauft (Top 10 halten 0.2 %)"]
+    fresh.safety.top10_pct = 18
     fresh.market.buyers_h1, fresh.market.buys_h1, fresh.safety.holders = 104, 173, 466
     assert "466 Halter bei nur 173 Käufen" in knock_outs(fresh, config)[0]
+    # DexScreener lags behind: so soon after the launch it only knows half of the buys
+    early = make_coin(age_minutes=1.2, dex="pumpfun", buyers_h1=174, sellers_h1=60, buys_h1=87)
+    early.safety.holders = 186
+    assert knock_outs(early, config) == []
+    early.market.buyers_h1 = None
+    assert knock_outs(early, config) == []
     fresh.market.dex = "pumpswap"       # the new pool does not know the earlier buys
     assert knock_outs(fresh, config) == []
     assert "Liquidität" in knock_outs(make_coin(liquidity=500), config)[0]

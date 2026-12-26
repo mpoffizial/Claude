@@ -83,6 +83,7 @@ class SafetyConfig:
     """Knock-out limits. One hit is enough to never send an alert."""
 
     max_top10_pct: float = 45
+    min_top10_pct: float = 2            # on a bonding curve; less means everyone has sold again
     max_single_holder_pct: float = 15
     max_dev_pct: float = 15
     max_insider_pct: float = 30
@@ -92,7 +93,7 @@ class SafetyConfig:
     min_graduation_seconds: float = 60  # faster means one buyer bought the whole curve
     min_seller_share: float = 0.12      # fewer sellers per buyer means staged trading
     max_trades_per_trader: float = 8    # more trades per wallet and hour are made by bots
-    min_holders_per_buyer: float = 0.25  # fewer means that nearly all buyers sold right away
+    min_holders_per_buyer: float = 0.5  # fewer means that most buyers sold right away
     max_holders_per_buy: float = 2      # more means that most holders got the coin as a gift
 
 

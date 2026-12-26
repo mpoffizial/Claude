@@ -3,7 +3,7 @@
 import asyncio
 
 from memecoin_scout.config import ScoutConfig
-from memecoin_scout.models import Coin, Market, ScoreCard
+from memecoin_scout.models import Coin, Market, SafetyData, ScoreCard
 from memecoin_scout.scout import Scout
 from memecoin_scout.storage import DAY, Storage
 from memecoin_scout.utils import Clock
@@ -79,6 +79,22 @@ def test_only_the_best_coins_of_the_day_are_reported():
     for hour in range(2, 24):
         examine(hour + 0.5, 5, 45)
     assert scout.threshold(now) == 70.06    # a full day: the best 24
+
+
+def test_no_alert_if_the_coin_collapses_during_the_check():
+    """Seen live: 64 points at 11,700 dollars, and seconds later it was worth 1,700."""
+    scout = make_scout(chain={"p": 4e-8})
+    now = scout.clock.now()
+    coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 70, candidate_since=now)
+    coin.market, coin.safety, coin.safety_ts = make_market(2e-7), SafetyData(rugcheck_ok=True), now
+    scout.config.alerts.min_score_at_start = scout.config.alerts.min_data_share = 0
+    asyncio.run(scout._examine(coin, {"mintAuthority": None}))
+    assert not coin.blocks and coin.alerted_at is None and round(coin.market.mcap) == 2_400
+    assert scout.storage.best_scores(0) == ([], 0)          # nor does it raise the bar for others
+
+    scout.chain.curve_prices = lambda addresses: asyncio.sleep(0, {"p": 3e-7})
+    asyncio.run(scout._examine(coin, {"mintAuthority": None}))
+    assert coin.alerted_at and round(coin.alert_price, 7) == 1.8e-5
 
 
 def test_every_alert_raises_the_bar_for_the_next_hour():

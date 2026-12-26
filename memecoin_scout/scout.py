@@ -41,8 +41,8 @@ logger = logging.getLogger(__name__)
 
 MINUTE, HOUR = 60, 3600
 LIVE_WATCH = 10 * MINUTE        # new coins are watched on the chain itself for so long
-SAFETY_MAX_AGE = 15 * MINUTE    # RugCheck data is reloaded after this, for young coins sooner
-SAFETY_ALERT_AGE = 2 * MINUTE   # and must be this fresh before an alert
+SAFETY_FRESH = 1 * MINUTE       # RugCheck data must be this new for young coins and alerts
+SAFETY_MAX_AGE = 15 * MINUTE    # and this new for all others
 WAVE_STRENGTH = 0.75            # themes this strong are reported on their own
 SEARCH_DELAYS = (0, 1 * HOUR, 3 * HOUR, 6 * HOUR)
 # Fields a later source may add if the first one did not know them
@@ -111,7 +111,7 @@ class Scout:
             (2, self.refresh_markets),
             (5, self.watch_new_coins),
             (5, self.examine_new),
-            (60, self.examine_again),
+            (30, self.examine_again),
             (10, self.update_narratives),
             (10, self.search_trends),
             (15, self.poll_pumpfun),
@@ -483,7 +483,7 @@ class Scout:
         first_time = coin.snapshot_id is None
         age = coin.age(self.clock.now()) or DAY     # the younger, the faster things change
         await self._load_safety(
-            coin, account, min(SAFETY_MAX_AGE, max(SAFETY_ALERT_AGE, age / 2))
+            coin, account, min(SAFETY_MAX_AGE, max(SAFETY_FRESH, age / 2))
         )
         if first_time and coin.safety.top_wallets:
             coin.proven_wallets = len(self.proven.intersection(coin.safety.top_wallets))
@@ -496,18 +496,19 @@ class Scout:
             )
             coin.candidate_since = now      # measure closely from here on
             coin.next_check = min(coin.next_check, now + MINUTE)
+        alive = True
         if self._worth_an_alert(coin, now):
             # Look at the facts once more right before the alert
-            await self._load_safety(coin, account, SAFETY_ALERT_AGE)
+            await self._load_safety(coin, account, SAFETY_FRESH)
             await self._update_prices([coin.market])
             self.evaluate(coin)
             now = self.clock.now()
             alive = is_candidate(coin, now, self.config.candidate)
             if alive and self._worth_an_alert(coin, now):
                 self._alert(coin)
-        if not coin.blocks:
+        if alive and not coin.blocks:
             self.storage.raise_best_score(coin.snapshot_id, coin.card.score)
-        pause = min(self.config.candidate.recheck_minutes * MINUTE, max(MINUTE, age / 4))
+        pause = min(self.config.candidate.recheck_minutes * MINUTE, max(MINUTE / 2, age / 4))
         coin.next_deep_check = self.clock.now() + pause
 
     async def _load_safety(self, coin: Coin, account: Optional[dict], max_age: float) -> None:

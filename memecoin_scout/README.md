@@ -84,8 +84,8 @@ Ein einziger Treffer reicht, und der Coin wird nicht gemeldet:
 - **Zu viel in wenigen Händen:** Top 10 halten über 45 %, eine Wallet über 15 %, verbundene
   Insider-Wallets über 30 %
 - **Vorgetäuschte Käufer:** viele große Halter mit exakt gleichem Guthaben (eine Person mit vielen
-  Wallets), viele Käufer, aber kaum Verkäufer, ständiges Hin- und Herhandeln, fast alle Käufer
-  verkaufen sofort wieder, verschenkte Coins statt echter Käufe
+  Wallets), viele Käufer, aber kaum Verkäufer, ständiges Hin- und Herhandeln, die meisten Käufer
+  haben sofort wieder verkauft, verschenkte Coins statt echter Käufe
 - **Selbst an die Börse gekauft:** Coin war in unter einer Minute ausverkauft
 
 Auch Themenwellen werden gefälscht: Im Live-Test startete jemand denselben Coin 29-mal mit 29
