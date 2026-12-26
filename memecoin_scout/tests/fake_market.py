@@ -182,9 +182,13 @@ class FakeMarket:
             "pairCreatedAt": int(coin.created * 1000),
         }
         if coin.dex != "pumpfun":
-            pair["liquidity"] = {"usd": 10_000 * math.sqrt(cap / 25_000), "base": 1, "quote": 1}
+            money = 5000 * math.sqrt(cap / 25_000)
+            pair["liquidity"] = {"usd": 2 * money, "base": 1, "quote": money / SOL_USD}
             if now >= coin.created + coin.emptied * 60:     # leaves an absurd last price
-                pair |= {"liquidity": {"usd": 3.9}, "priceUsd": "0.3031", "marketCap": 303e6}
+                pair |= {
+                    "liquidity": {"usd": 35_933.66, "base": 139.1621, "quote": 0.00004969},
+                    "priceUsd": "258.21", "priceNative": "4.2857", "marketCap": 258e9,
+                }
         if coin.socials:
             pair["info"] = {
                 "websites": [{"label": "Website", "url": f"https://{coin.mint}.example"}],

@@ -202,7 +202,7 @@ def test_the_absurd_price_of_an_emptied_pool_is_no_profit(result):
     assert alert["last_multiple"] == 0 and alert["peak_multiple"] < 5
     assert result["snapshots"][coin.mint]["end_multiple"] == 0
     messages = [text for text in result["market"].telegram if "Turbo Toad" in text]
-    assert any("Liquidität wurde abgezogen" in text for text in messages)
+    assert any("Im Pool ist kaum noch Geld" in text for text in messages)
 
 
 def test_messages_reach_the_phone_and_are_escaped(result):

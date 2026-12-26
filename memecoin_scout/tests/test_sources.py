@@ -63,6 +63,14 @@ def test_the_last_price_of_an_emptied_pool_is_worthless():
     }
     assert dexscreener.parse_pair(row, 1.0).drained
     assert not dexscreener.parse_pair({**row, "liquidity": {"usd": 8000}}, 1.0).drained
+    # And here DexScreener multiplied the last 139 coins by their absurd price
+    row |= {"priceUsd": "258.21", "priceNative": "4.2857",
+            "liquidity": {"usd": 35_933.66, "base": 139.1621, "quote": 0.00004969}}
+    assert dexscreener.parse_pair(row, 1.0).drained
+    # An honest pool: a bit less money than coins, because some of it only exists on paper
+    row |= {"priceUsd": "0.00002278", "priceNative": "0.0000003795",
+            "liquidity": {"usd": 8878, "base": 218_000_000, "quote": 65.2}}
+    assert 7_800 < dexscreener.parse_pair(row, 1.0).liquidity < 7_850
 
 
 def test_price_on_the_bonding_curve():

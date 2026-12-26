@@ -199,6 +199,13 @@ def test_a_coin_that_takes_off_is_reported_without_many_points():
     now += 3601
     assert after(30_000)
 
+    coin.card.score = 90        # each kind can be switched off on its own
+    for early, later, expected in ((24, 3, (True, True)), (0, 3, (False, True)),
+                                   (24, 0, (True, False))):
+        scout.config.alerts.max_per_day = early
+        scout.config.alerts.max_take_offs_per_hour = later
+        assert (after(10_000), after(30_000)) == expected
+
     scout.storage.add_snapshot("m", now, 36, [], {"mcap": 10_000.0})
     reborn = Scout(ScoutConfig(), None, scout.storage, scout.clock, print)
     assert reborn.coins["m"].first_mcap == 10_000

@@ -68,15 +68,20 @@ bekommt vor allem der Coin, auf den der größte Teil des Handels entfällt.
 **4. Er ist noch klein und sauber verteilt.** Die meisten Coins erreichen ihr Hoch wenige Minuten,
 nachdem die Menge kommt. Und halten wenige Wallets das meiste, verkaufen sie auf die Käufer ab.
 
-Zwei Arten von Meldungen:
+Drei Arten von Meldungen:
 
-- **FRÜH:** ein neuer Coin mit ungewöhnlich breiter Nachfrage.
+- **FRÜH:** ein neuer Coin mit ungewöhnlich breiter Nachfrage, meist ein bis drei Minuten nach dem
+  Start. Das ist die früheste, aber auch die riskanteste Meldung.
+- **HEBT AB:** ein Coin, der seit der ersten Prüfung mindestens auf das 2,5-Fache gestiegen ist und
+  den Betrugsfilter weiter besteht. Die meisten Blender sind bis dahin schon abgestürzt. Oft ist
+  der Coin dann immer noch weniger als 100.000 $ wert.
 - **ERWACHT:** ein Coin, der schon Tage oder Wochen existiert und dessen Thema *jetzt* viral geht.
   Viele der größten Gewinner explodierten nicht am ersten Tag.
 
-Gemeldet werden nur die Besten: In den ersten Stunden braucht ein Coin mindestens 55 Punkte. Danach
-vergleicht der Bot ihn mit allen Coins der letzten 24 Stunden und meldet nur etwa die 24 besten am
-Tag. Mit jeder Meldung steigt die Hürde für die nächste Stunde ein wenig.
+Bei FRÜH und ERWACHT werden nur die Besten gemeldet: In den ersten Stunden braucht ein Coin
+mindestens 55 Punkte. Danach vergleicht der Bot ihn mit allen Coins der letzten 24 Stunden und
+meldet nur etwa die 24 besten am Tag. Mit jeder Meldung steigt die Hürde für die nächste Stunde ein
+wenig. HEBT AB kommt höchstens dreimal pro Stunde.
 
 Gemeldete Coins beobachtet der Bot eine Woche lang weiter, in der ersten Stunde sogar alle fünf
 Sekunden. Er schreibt dir bei 2x, 5x, 10x und so weiter und warnt einmal, sobald der Kurs 30 %
@@ -165,9 +170,11 @@ Alle Grenzwerte stehen mit Erklärung in `config.py`, zum Beispiel:
 
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
-| `AlertConfig.max_per_day` | Ungefähre Meldungen pro Tag, die Schwelle passt sich an | 24 |
-| `AlertConfig.min_score` | Weniger Punkte darf eine Meldung nie haben | 50 |
+| `AlertConfig.max_per_day` | FRÜH und ERWACHT: ungefähre Meldungen pro Tag, 0 schaltet sie ab | 24 |
+| `AlertConfig.min_score` | FRÜH und ERWACHT: weniger Punkte darf eine Meldung nie haben | 50 |
 | `AlertConfig.min_score_at_start` | Mindestpunktzahl, solange Vergleichswerte fehlen | 55 |
+| `AlertConfig.take_off` | HEBT AB: Anstieg seit der ersten Prüfung, von und bis | 2,5- bis 8-fach |
+| `AlertConfig.max_take_offs_per_hour` | HEBT AB: Meldungen pro Stunde, 0 schaltet sie ab | höchstens 3 |
 | `CandidateConfig.min_mcap_usd` | Kleinster Marktwert, der geprüft wird | 8.000 $ |
 | `CandidateConfig.max_mcap_usd` | Darüber gilt ein Coin nicht mehr als früh | 3 Mio. $ |
 | `OutcomeConfig.trailing_stop` | Warnung, sobald ein gemeldeter Coin so weit unter seinem Höchststand liegt | 30 % |

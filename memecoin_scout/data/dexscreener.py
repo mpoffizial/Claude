@@ -10,9 +10,21 @@ MAX_ADDRESSES = 30
 WRAPPED_SOL = "So11111111111111111111111111111111111111112"
 
 
+def _liquidity(pool: dict, price: float, price_in_quote: Optional[float]) -> Optional[float]:
+    """
+    Dollars in the pool. DexScreener adds the coins in there at their current price, and in
+    an emptied pool that one is absurd. Seen live: 36,000 dollars, all of them worthless
+    coins. What counts is the money on the other side, because sellers are paid from it.
+    """
+    total, money = num(pool.get("usd")), num(pool.get("quote"))
+    if total is None or money is None or not price_in_quote:
+        return total
+    return min(total, 2 * money * price / price_in_quote)
+
+
 def parse_pair(row: dict, now: float) -> Optional[Market]:
     base = as_dict(row.get("baseToken"))
-    price = num(row.get("priceUsd"))
+    price, price_in_quote = num(row.get("priceUsd")), num(row.get("priceNative"))
     pair = row.get("pairAddress")
     if row.get("chainId") != "solana" or not is_mint(base.get("address")) or not price:
         return None
@@ -32,9 +44,9 @@ def parse_pair(row: dict, now: float) -> Optional[Market]:
         dex=str(row.get("dexId") or ""),
         ts=now,
         price=price,
-        price_sol=num(row.get("priceNative")) if quote.get("address") == WRAPPED_SOL else None,
+        price_sol=price_in_quote if quote.get("address") == WRAPPED_SOL else None,
         mcap=num(row.get("marketCap"), num(row.get("fdv"))),
-        liquidity=num(as_dict(row.get("liquidity")).get("usd")),
+        liquidity=_liquidity(as_dict(row.get("liquidity")), price, price_in_quote),
         # A window without trades is left out of the answer, which means zero
         volume_m5=num(volume.get("m5"), 0.0),
         volume_h1=num(volume.get("h1"), 0.0),

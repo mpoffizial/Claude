@@ -694,11 +694,13 @@ class Scout:
         if not coin.crash_warned:
             before, liquidity = coin.alert_liquidity, coin.market.liquidity
             reason = ""
-            if before and liquidity is not None and liquidity < 0.3 * before:
-                reason = "Liquidität wurde abgezogen"
+            if coin.market.drained:
+                reason = "Im Pool ist kaum noch Geld, Verkaufen geht fast nicht mehr"
             elif self._crashed(multiple, coin.alert_peak):
                 fall = 1 - multiple / coin.alert_peak
                 reason = f"{fall * 100:.0f} % unter dem Höchststand seit der Meldung"
+            elif before and liquidity is not None and liquidity < 0.3 * before:
+                reason = "Liquidität wurde abgezogen"
             if reason:
                 coin.crash_warned = True
                 self.notifier.send(crash_message(coin, reason))
