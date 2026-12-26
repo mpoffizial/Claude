@@ -55,6 +55,23 @@ def test_dexscreener_uses_the_pool_that_counts_and_keeps_unknown_apart_from_zero
     assert market.liquidity is None and market.on_curve and not market.drained
 
 
+def test_a_coin_is_as_old_as_its_first_pool():
+    # Right after the move to the exchange DexScreener does not know the age of the new pool
+    base = {"chainId": "solana", "priceUsd": "1", "baseToken": {"address": MINT}}
+    rows = [{**base, "dexId": "pumpswap", "pairAddress": POOL, "liquidity": {"usd": 9000}},
+            {**base, "dexId": "pumpfun", "pairAddress": WALLET, "pairCreatedAt": 1_700_000_000_000},
+            {**base, "dexId": "pumpfun", "priceUsd": None, "pairCreatedAt": 1_700_000_900_000}]
+
+    class Answer:
+        async def get(self, path):
+            return rows
+    market = asyncio.run(dexscreener.DexScreener(Answer(), None, Clock()).best_pool(MINT))
+    assert (market.pair, market.pair_created_at) == (POOL, None)
+    assert market.coin_created_at == 1_700_000_000
+    rows = None
+    assert asyncio.run(dexscreener.DexScreener(Answer(), None, Clock()).best_pool(MINT)) is None
+
+
 def test_the_last_price_of_an_emptied_pool_is_worthless():
     # Seen live: after the rug pull the coin was "worth" 303 million dollars
     row = {

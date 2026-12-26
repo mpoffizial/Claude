@@ -250,6 +250,9 @@ def test_the_pace_of_buyers_counts_from_the_moment_a_coin_wakes_up():
     old = 30 * 24 * 60
     assert pace(make_coin(old, buyers_h1=600, buys_m5=50, buys_h1=900)) == 10
     assert pace(make_coin(old, buyers_h1=600, buys_m5=450, buys_h1=900)) == 60
+    ageless = make_coin(buyers_h1=1200, buys_m5=50, buys_h1=2000)
+    ageless.created_at = None
+    assert pace(ageless) == 20
 
 
 def test_missing_data_is_neither_good_nor_bad():

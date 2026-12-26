@@ -410,7 +410,7 @@ class Scout:
         if before and before.on_curve and not market.on_curve and coin.migrated_at is None:
             coin.migrated_at, changed = now, True
         if coin.created_at is None:
-            coin.created_at = market.pair_created_at
+            coin.created_at = market.coin_created_at or market.pair_created_at
         coin.pair = market.pair or coin.pair
         for name in ("name", "symbol", "twitter", "telegram", "website"):
             if not getattr(coin, name) and getattr(market, name):

@@ -56,6 +56,7 @@ class Market:
     change_m5: Optional[float] = None
     change_h1: Optional[float] = None
     pair_created_at: Optional[float] = None
+    coin_created_at: Optional[float] = None     # only known if all its pools were asked for
     name: str = ""
     symbol: str = ""
     twitter: str = ""

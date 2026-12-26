@@ -93,10 +93,11 @@ def build_features(
     holders = s.holders if s else None
     if crowd is None and holders is not None and m.on_curve and age is not None and age < 3600:
         crowd = min(holders, m.buys_h1 or 0)    # nearly the same for a coin this young
-    if crowd is not None and minutes is not None:
-        # Buyers are counted per pool, and the pool on the exchange is younger than the coin
-        pool = minutes if m.pair_created_at is None else (now - m.pair_created_at) / 60
-        span = max(min(minutes, pool, 60), 1)
+    if crowd is not None:
+        # Buyers are counted per pool, and the pool on the exchange is younger than the coin.
+        # If neither age is known, they had the whole hour.
+        pool = None if m.pair_created_at is None else (now - m.pair_created_at) / 60
+        span = max(min([60, *(known for known in (minutes, pool) if known is not None)]), 1)
         pace = crowd / span
         if m.buys_h1:       # a coin that woke up ten minutes ago did not need the whole hour
             pace = max(pace, crowd * (m.buys_m5 or 0) / m.buys_h1 / min(span, 5))

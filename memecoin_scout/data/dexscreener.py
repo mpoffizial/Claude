@@ -104,8 +104,12 @@ class DexScreener:
         The market of one coin, chosen from all its pools. markets() can not do that:
         DexScreener names only one pool per coin there, and sometimes the wrong one.
         """
-        rows = await self._api.get(f"/token-pairs/v1/solana/{mint}")
-        return best_pairs(as_list(rows), self._clock.now()).get(mint)
+        rows = as_list(await self._api.get(f"/token-pairs/v1/solana/{mint}"))
+        market = best_pairs(rows, self._clock.now()).get(mint)
+        if market:      # as old as its first pool, usually the bonding curve
+            created = [num(as_dict(row).get("pairCreatedAt")) for row in rows]
+            market.coin_created_at = min((ms / 1000 for ms in created if ms), default=None)
+        return market
 
     async def search(self, query: str) -> Optional[dict]:
         """Markets of coins with a matching name. None if the request failed."""
