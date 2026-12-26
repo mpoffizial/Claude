@@ -1,8 +1,8 @@
 """
 From raw data to features, and from features to a score of 0 to 100.
 
-The weights are a starting point derived from published studies (see README).
-They are not proven on your data. The learning module measures every feature
+The weights are a starting point from published studies and a short live test
+(see README). They are not proven. The learning module measures every feature
 against real outcomes and takes over only if it does better.
 """
 

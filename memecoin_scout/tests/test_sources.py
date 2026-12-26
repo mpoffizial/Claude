@@ -91,10 +91,10 @@ def test_price_in_a_pool_of_the_exchange():
             currency, *reserves, on_paper.to_bytes(16, "little", signed=True)
         ) + b"more")
 
-    known = {"crashed": pool(1), "euro": pool(2, currency=b"E" * 32), "empty": pool(3, on_paper=0),
-             "wallet": account(b"", "1" * 32), "gone": None}
-    for number, coins, sol in ((1, 885_000_000, 3.0), (2, 5, 5), (3, 1, 0.01)):
-        for kind, amount in ((1, coins * 10 ** 6), (2, int(sol * 10 ** 9))):
+    known = {"crashed": pool(1), "euro": pool(2, currency=b"E" * 32), "no coins": pool(3),
+             "no SOL": pool(4, on_paper=0), "wallet": account(b"", "1" * 32), "gone": None}
+    for number, coins, sol in ((1, 885_000_000, 3.0), (2, 5e8, 5), (3, 7, 5), (4, 5e6, 0.01)):
+        for kind, amount in ((1, coins * 10 ** 6), (2, sol * 10 ** 9)):
             address = base58(bytes([number, kind]) + bytes(30))
             known[address] = account(int(amount).to_bytes(8, "little"), "Token")
     asked = []
@@ -105,9 +105,9 @@ def test_price_in_a_pool_of_the_exchange():
 
     service = chain.Chain(None)
     service.accounts = accounts
-    prices = asyncio.run(service.prices(list(known)[:5]))
+    prices = asyncio.run(service.prices(list(known)[:6]))
     assert list(prices) == ["crashed"] and round(prices["crashed"] * 1e9, 2) == 23.28
-    assert asked == [(5, {"offset": 0, "length": 261}), (4, {"offset": 64, "length": 8})]
+    assert asked == [(6, {"offset": 0, "length": 261}), (6, {"offset": 64, "length": 8})]
 
     async def half(addresses, **options):       # the second question fails
         return [known[address] for address in addresses] if options["dataSlice"]["offset"] == 0 else []

@@ -29,6 +29,10 @@ POOL = struct.Struct("<75x32s32x32s32s42x16s")
 SOL = "So11111111111111111111111111111111111111112"
 BALANCE = (64, 8)       # where the account of a coin or of wrapped SOL has its balance
 
+# With less of either someone has emptied the pool, and what is left has no real price.
+# So few coins would only be left in an honest pool at a value of a billion dollars.
+MIN_COINS, MIN_SOL = 10 ** 12, 10 ** 9      # a million coins, one SOL
+
 
 def _content(account: Any, program: str, layout: struct.Struct) -> Optional[tuple]:
     account = as_dict(account)
@@ -119,6 +123,6 @@ class Chain:
         balances = [balance(account) for account in await self._read(accounts, *BALANCE)]
         for (address, pool), coins, sol in zip(pools.items(), balances[::2], balances[1::2]):
             sol += pool[2]
-            if coins and sol > 1e9:         # an emptied pool has no real price
+            if coins >= MIN_COINS and sol >= MIN_SOL:
                 prices[address] = (sol / 1e9) / (coins / 1e6)
         return prices
