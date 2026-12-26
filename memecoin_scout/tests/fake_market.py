@@ -145,9 +145,9 @@ class FakeMarket:
             {
                 "mint": coin.mint, "name": coin.name, "symbol": coin.symbol,
                 "creator": coin.creator, "created_timestamp": int(coin.created * 1000),
-                "twitter": "https://x.com/a" if coin.socials else None,
-                "telegram": "https://t.me/a" if coin.socials else None,
-                "website": "https://a.example" if coin.socials else None,
+                "twitter": f"https://x.com/{coin.mint}" if coin.socials else None,
+                "telegram": f"https://t.me/{coin.mint}" if coin.socials else None,
+                "website": f"https://{coin.mint}.example" if coin.socials else None,
                 "bonding_curve": coin.pair, "complete": False,
             }
             for coin in newest if coin.streamed
@@ -178,9 +178,9 @@ class FakeMarket:
                 pair |= {"liquidity": {"usd": 3.9}, "priceUsd": "0.3031", "marketCap": 303e6}
         if coin.socials:
             pair["info"] = {
-                "websites": [{"label": "Website", "url": "https://a.example"}],
-                "socials": [{"type": "twitter", "url": "https://x.com/a"},
-                            {"type": "telegram", "url": "https://t.me/a"}],
+                "websites": [{"label": "Website", "url": f"https://{coin.mint}.example"}],
+                "socials": [{"type": "twitter", "url": f"https://x.com/{coin.mint}"},
+                            {"type": "telegram", "url": f"https://t.me/{coin.mint}"}],
             }
         return pair
 

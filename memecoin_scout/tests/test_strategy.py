@@ -62,6 +62,21 @@ def test_spam_by_one_creator_is_no_wave():
     assert add_wave(tracker_after_quiet_hours(5), "Buy This", 5 * HOUR, 20, creator="me") == []
 
 
+def test_one_person_with_many_wallets_is_no_wave():
+    def launch(tracker, count, link):
+        for i in range(count):
+            # The stream reports a launch first and does not know its links yet
+            for links in ("", link.format(i)):
+                tracker.add_launch(f"m{i}", "Sexcoin", "SEX", f"w{i}", 5 * HOUR + i * 60, links)
+        return tracker
+    fake = launch(tracker_after_quiet_hours(5), 29, "https://x.com/a https://a.example")
+    assert fake.update(5.5 * HOUR) == []
+    assert [fake.earlier_copies(f"m{i}", "Sexcoin") for i in (0, 1, 28)] == [0, 1, 28]
+    real = launch(tracker_after_quiet_hours(5), 29, "https://x.com/{}")
+    assert real.update(5.5 * HOUR)[0].launches == 29
+    assert real.earlier_copies("m28", "Sexcoin") == 0
+
+
 def test_normal_topics_are_no_wave():
     tracker = tracker_after_quiet_hours(5)
     for i in range(100):        # 10 per half hour, all day long
@@ -166,6 +181,8 @@ def test_market_signs_block_the_coin():
     fast = make_coin()
     fast.migrated_at = fast.created_at + 15
     assert "Börse gekauft" in knock_outs(fast, config)[0]
+    assert knock_outs(make_coin(), config, earlier_copies=1) == []
+    assert "Serie: schon 26 Coins" in knock_outs(make_coin(), config, earlier_copies=26)[0]
     assert knock_outs(make_coin(safety=SafetyData()), config) == ["Sicherheitsprüfung nicht möglich"]
 
 

@@ -7,7 +7,7 @@ from memecoin_scout.config import SafetyConfig
 from memecoin_scout.models import Coin
 
 
-def knock_outs(coin: Coin, config: SafetyConfig) -> list:
+def knock_outs(coin: Coin, config: SafetyConfig, earlier_copies: int = 0) -> list:
     """Reasons why this coin must not be alerted. Empty list means passed."""
     reasons = []
     data, market = coin.safety, coin.market
@@ -77,4 +77,9 @@ def knock_outs(coin: Coin, config: SafetyConfig) -> list:
         seconds = coin.migrated_at - coin.created_at
         if seconds < config.min_graduation_seconds:
             reasons.append(f"In {seconds:.0f} s an die Börse gekauft (meist vom Ersteller selbst)")
+
+    if earlier_copies > config.max_earlier_copies:
+        reasons.append(
+            f"Serie: schon {earlier_copies} Coins mit gleichem Namen und gleichen Links"
+        )
     return reasons

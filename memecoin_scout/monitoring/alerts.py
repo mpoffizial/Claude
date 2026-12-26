@@ -77,13 +77,13 @@ def wave_message(narrative: Narrative, coins: list) -> str:
     ]
     if narrative.topic:
         lines.append(f"Trendet auch bei {html.escape(narrative.topic.source)}.")
-    if coins:
-        lines += ["", "Stärkste Coins bisher (noch nicht vollständig geprüft):"]
-        for coin in coins:
-            lines.append(
-                f"• {_title(coin)}: Marktwert {fmt_usd(coin.market.mcap)}, "
-                f"Volumen 1 h {fmt_usd(coin.market.volume_h1)}\n{_links(coin.mint)}"
-            )
+    lines += ["", "Stärkste Coins bisher:"]
+    for coin in coins:
+        state = f"geprüft, {coin.card.score:.0f} Punkte" if coin.card else "noch nicht geprüft"
+        lines.append(
+            f"• {_title(coin)}: Marktwert {fmt_usd(coin.market.mcap)}, "
+            f"Volumen 1 h {fmt_usd(coin.market.volume_h1)}, {state}\n{_links(coin.mint)}"
+        )
     lines.append(f"<i>{DISCLAIMER}</i>")
     return "\n".join(lines)
 

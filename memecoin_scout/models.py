@@ -163,5 +163,9 @@ class Coin:
     milestone: float = 1.0              # last multiple the user was told about
     crash_warned: bool = False
 
+    @property
+    def links(self) -> str:
+        return " ".join(link for link in (self.twitter, self.telegram, self.website) if link)
+
     def age(self, now: float) -> Optional[float]:
         return None if self.created_at is None else max(0.0, now - self.created_at)

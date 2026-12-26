@@ -72,6 +72,8 @@ class _Launch:
     creator: str
     name: str
     keys: frozenset
+    links: str
+    recent: bool = True     # still inside the window
 
 
 class NarrativeTracker:
@@ -84,8 +86,8 @@ class NarrativeTracker:
         self._older: list = []                              # launches before it, up to 24 h
         self._creators: dict = defaultdict(Counter)         # key -> creators inside the window
         self._older_count: Counter = Counter()              # key -> launches before the window
-        self._index: dict = defaultdict(dict)               # key -> {mint: name}
-        self._known: set = set()
+        self._index: dict = defaultdict(dict)               # key -> {mint: launch}
+        self._known: dict = {}                              # mint -> launch
         self._buckets: Counter = Counter()                  # 10-minute slot -> launches
         self._topics: dict = {}                             # joined words -> Topic
         self._metas: list = []
@@ -94,16 +96,19 @@ class NarrativeTracker:
 
     # -- input ---------------------------------------------------------------
 
-    def add_launch(self, mint: str, name: str, symbol: str, creator: str, ts: float) -> None:
+    def add_launch(self, mint: str, name: str, symbol: str, creator: str, ts: float,
+                   links: str = "") -> None:
         if mint in self._known:
+            launch = self._known[mint]
+            launch.links = launch.links or links        # the stream does not know them
             return
-        self._known.add(mint)
+        launch = _Launch(ts, mint, creator or mint, name, name_keys(name, symbol), links)
+        self._known[mint] = launch
         self._buckets[int(ts // BUCKET_SECONDS)] += 1
-        launch = _Launch(ts, mint, creator or mint, name, name_keys(name, symbol))
         heapq.heappush(self._recent, (ts, mint, launch))
         for key in launch.keys:
             self._creators[key][launch.creator] += 1
-            self._index[key][mint] = name
+            self._index[key][mint] = launch
 
     def add_topics(self, topics: list) -> None:
         for topic in topics:
@@ -145,8 +150,9 @@ class NarrativeTracker:
         for key, creators in self._creators.items():
             if len(creators) < needed or (cold and key in EVERGREEN):
                 continue
-            surprise, _ = self._surprise(key)
-            if surprise >= self._config.min_surprise:
+            people = self._people(key)
+            surprise, _ = self._surprise(key, people)
+            if people >= needed and surprise >= self._config.min_surprise:
                 hot.append((surprise, len(key), key))
         for _, _, key in sorted(hot, reverse=True):
             group = self._group_for(key)
@@ -165,9 +171,18 @@ class NarrativeTracker:
         self.narratives.sort(key=lambda n: (n.last_hot, n.surprise), reverse=True)
         return self.narratives
 
-    def _surprise(self, key: str) -> tuple:
+    def _people(self, key: str) -> int:
+        """
+        How many different people launched this topic within the window? Seen live: one
+        person faked a wave with 29 wallets, but always used the same links. In real
+        waves nearly everyone links something else.
+        """
+        launches = [launch for launch in self._coins(key).values() if launch.recent]
+        origins = {launch.links or launch.creator for launch in launches}
+        return min(len(self._creators.get(key, ())), len(origins))
+
+    def _surprise(self, key: str, count: int) -> tuple:
         """Log-likelihood ratio of the current count against the normal rate."""
-        count = len(self._creators[key])
         windows = max(1.0, (self.observed - self._window) / self._window)
         expected = max(MIN_EXPECTED, (self._older_count[key] + 0.5) / windows)
         if count <= expected:
@@ -187,14 +202,14 @@ class NarrativeTracker:
 
     def _refine(self, narrative: Narrative) -> None:
         """Name the story after its most specific spelling that covers the wave."""
-        sizes = {key: len(self._creators.get(key, ())) for key in narrative.keys}
+        sizes = {key: self._people(key) for key in narrative.keys}
         largest = max(sizes.values())
         core = max((k for k in sizes if sizes[k] >= 0.5 * largest), key=lambda k: (len(k), k))
-        surprise, expected = self._surprise(core)
+        surprise, expected = self._surprise(core, sizes[core])
         if core != narrative.core or surprise > narrative.surprise:
             narrative.core, narrative.surprise = core, surprise
             narrative.launches, narrative.expected = sizes[core], expected
-        spellings = Counter(spelling(core, name) for name in self._coins(core).values())
+        spellings = Counter(spelling(core, coin.name) for coin in self._coins(core).values())
         del spellings[""]       # the topic only appears in the symbol
         narrative.label = spellings.most_common(1)[0][0] if spellings else core
 
@@ -202,6 +217,7 @@ class NarrativeTracker:
         while self._recent and self._recent[0][0] < now - self._window:
             entry = heapq.heappop(self._recent)
             launch = entry[2]
+            launch.recent = False
             for key in launch.keys:
                 creators = self._creators[key]
                 creators[launch.creator] -= 1
@@ -213,7 +229,7 @@ class NarrativeTracker:
             heapq.heappush(self._older, entry)
         while self._older and self._older[0][0] < now - self._history:
             launch = heapq.heappop(self._older)[2]
-            self._known.discard(launch.mint)
+            self._known.pop(launch.mint, None)
             slot = int(launch.ts // BUCKET_SECONDS)
             self._buckets[slot] -= 1
             if self._buckets[slot] <= 0:
@@ -253,6 +269,14 @@ class NarrativeTracker:
         """Other coins of the last 24 h with exactly the same name."""
         same = self._coins("".join(words(name)))
         return len(same) - (mint in same)
+
+    def earlier_copies(self, mint: str, name: str) -> int:
+        """Coins launched before this one with exactly the same name and links."""
+        same = self._coins("".join(words(name)))
+        own = same.get(mint)
+        if own is None or not own.links:
+            return 0
+        return sum(other.links == own.links and other.ts < own.ts for other in same.values())
 
     def meta_heat(self, name: str, symbol: str) -> float:
         """0 to 1: does the coin belong to a theme that is winning at the moment?"""

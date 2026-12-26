@@ -111,7 +111,8 @@ class Storage:
     def launches_since(self, ts: float) -> list:
         """Coins that were discovered within an hour of their launch, oldest first."""
         return self._all(
-            """SELECT mint, name, symbol, creator, created_at FROM coins
+            """SELECT mint, name, symbol, creator, created_at,
+                      trim(twitter || ' ' || telegram || ' ' || website) AS links FROM coins
                WHERE created_at >= ? AND first_seen - created_at < 3600 ORDER BY created_at""", ts
         )
 

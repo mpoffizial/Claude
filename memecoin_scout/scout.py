@@ -135,7 +135,8 @@ class Scout:
                 replayed = row["created_at"]
                 self.tracker.update(replayed)
             self.tracker.add_launch(
-                row["mint"], row["name"], row["symbol"], row["creator"], row["created_at"]
+                row["mint"], row["name"], row["symbol"], row["creator"], row["created_at"],
+                row["links"],
             )
             if row["created_at"] > now - HOUR:      # still young enough to take off
                 self.discover(Launch(row["mint"], row["name"], row["symbol"], "restart"))
@@ -197,7 +198,7 @@ class Scout:
             self.storage.save_coin(coin)
         if launch.created_at and now - launch.created_at < HOUR:
             self.tracker.add_launch(
-                coin.mint, coin.name, coin.symbol, coin.creator, launch.created_at
+                coin.mint, coin.name, coin.symbol, coin.creator, launch.created_at, coin.links
             )
         return coin
 
@@ -370,16 +371,23 @@ class Scout:
     async def update_narratives(self) -> None:
         now = self.clock.now()
         for narrative in self.tracker.update(now):
-            if narrative.strength >= WAVE_STRENGTH and not narrative.announced:
+            if narrative.strength < WAVE_STRENGTH or narrative.announced:
+                continue
+            # Wait until money follows the topic. Before that there is nothing to look at.
+            coins = [
+                coin for coin in self._coins_of(narrative)
+                if (coin.market.mcap or 0) >= self.config.candidate.min_mcap_usd
+            ]
+            if coins:
                 narrative.announced = True
-                self.notifier.send(wave_message(narrative, self._coins_of(narrative)[:3]))
+                self.notifier.send(wave_message(narrative, coins[:3]))
         self.storage.commit()
 
     def _coins_of(self, theme) -> list:
-        """Coins of a theme, the busiest first."""
+        """Coins of a theme without the known scams, the busiest first."""
         coins = [
             coin for coin in self.coins.values()
-            if coin.market and theme.matches(coin.name, coin.symbol)
+            if coin.market and not coin.blocks and theme.matches(coin.name, coin.symbol)
         ]
         return sorted(coins, key=lambda coin: coin.market.volume_h1 or 0, reverse=True)
 
@@ -463,8 +471,11 @@ class Scout:
         topic = self.tracker.match_topic(coin.name, coin.symbol)
         theme, share = narrative or topic, None
         if theme:
-            volumes = [rival.market.volume_h1 or 0 for rival in self._coins_of(theme)]
-            share = (coin.market.volume_h1 or 0) / max(sum(volumes), 1)
+            volume = coin.market.volume_h1 or 0
+            rivals = sum(
+                rival.market.volume_h1 or 0 for rival in self._coins_of(theme) if rival is not coin
+            )
+            share = volume / max(volume + rivals, 1)
         launches, wins = self.storage.creator_record(coin.creator, coin.first_seen)
         features = build_features(
             coin, now, narrative, topic, share,
@@ -478,7 +489,9 @@ class Scout:
             coin.card.score = float(
                 learning.combine(coin.card.points, self.model.ranks([features])[0])
             )
-        coin.blocks = knock_outs(coin, self.config.safety)
+        coin.blocks = knock_outs(
+            coin, self.config.safety, self.tracker.earlier_copies(coin.mint, coin.name)
+        )
         return features
 
     async def check(self, mint: str) -> Optional[Coin]:

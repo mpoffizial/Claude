@@ -94,6 +94,7 @@ class SafetyConfig:
     max_trades_per_trader: float = 8    # more trades per wallet and hour are made by bots
     min_holders_per_buyer: float = 0.25  # fewer means that nearly all buyers sold right away
     max_holders_per_buy: float = 2      # more means that most holders got the coin as a gift
+    max_earlier_copies: int = 3         # equal name and links: one person tries again and again
 
 
 @dataclass
