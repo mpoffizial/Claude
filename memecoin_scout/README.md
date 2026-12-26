@@ -75,13 +75,14 @@ Drei Arten von Meldungen:
 - **HEBT AB:** ein Coin, der seit der ersten Prüfung mindestens auf das 2,5-Fache gestiegen ist und
   den Betrugsfilter weiter besteht. Die meisten Blender sind bis dahin schon abgestürzt. Oft ist
   der Coin dann immer noch weniger als 100.000 $ wert.
-- **ERWACHT:** ein Coin, der schon Tage oder Wochen existiert und dessen Thema *jetzt* viral geht.
-  Viele der größten Gewinner explodierten nicht am ersten Tag.
+- **ERWACHT:** ein Coin, der schon Tage oder Wochen existiert und plötzlich wieder gefragt ist, zum
+  Beispiel weil sein Thema *jetzt* viral geht. Viele der größten Gewinner explodierten nicht am
+  ersten Tag.
 
-Bei FRÜH und ERWACHT werden nur die Besten gemeldet: In den ersten Stunden braucht ein Coin
-mindestens 55 Punkte. Danach vergleicht der Bot ihn mit allen Coins der letzten 24 Stunden und
-meldet nur etwa die 24 besten am Tag. Mit jeder Meldung steigt die Hürde für die nächste Stunde ein
-wenig. HEBT AB kommt höchstens dreimal pro Stunde.
+FRÜH kommt nur bei den Besten: In den ersten Stunden braucht ein Coin mindestens 55 Punkte. Danach
+vergleicht der Bot ihn mit allen Coins der letzten 24 Stunden und meldet nur etwa die 24 besten am
+Tag. Mit jeder Meldung steigt die Hürde für die nächste Stunde ein wenig. HEBT AB kommt höchstens
+dreimal pro Stunde. Für ERWACHT reicht eins von beiden: genug Punkte oder derselbe starke Anstieg.
 
 Gemeldete Coins beobachtet der Bot eine Woche lang weiter, in der ersten Stunde sogar alle fünf
 Sekunden. Er schreibt dir bei 2x, 5x, 10x und so weiter und warnt einmal, sobald der Kurs 30 %
@@ -171,9 +172,9 @@ Alle Grenzwerte stehen mit Erklärung in `config.py`, zum Beispiel:
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
 | `AlertConfig.max_per_day` | FRÜH und ERWACHT: ungefähre Meldungen pro Tag, 0 schaltet sie ab | 24 |
-| `AlertConfig.min_score` | FRÜH und ERWACHT: weniger Punkte darf eine Meldung nie haben | 50 |
+| `AlertConfig.min_score` | Weniger Punkte darf eine Meldung ohne starken Anstieg nie haben | 50 |
 | `AlertConfig.min_score_at_start` | Mindestpunktzahl, solange Vergleichswerte fehlen | 55 |
-| `AlertConfig.take_off` | HEBT AB: Anstieg seit der ersten Prüfung, von und bis | 2,5- bis 8-fach |
+| `AlertConfig.take_off` | Was als starker Anstieg seit der ersten Prüfung gilt, von und bis | 2,5- bis 8-fach |
 | `AlertConfig.max_take_offs_per_hour` | HEBT AB: Meldungen pro Stunde, 0 schaltet sie ab | höchstens 3 |
 | `CandidateConfig.min_mcap_usd` | Kleinster Marktwert, der geprüft wird | 8.000 $ |
 | `CandidateConfig.max_mcap_usd` | Darüber gilt ein Coin nicht mehr als früh | 3 Mio. $ |

@@ -171,20 +171,19 @@ def test_a_coin_that_takes_off_is_reported_without_many_points():
         False, False, True, True, False,        # not enough yet, twice just right, too late
     ]
     assert after(30_000, high=36_000) and not after(30_000, high=40_000)    # already falling
-    for change in (dict(blocks=["Betrug"]), dict(created_at=now - 2 * DAY),
-                   dict(card=ScoreCard(12, 12, {}, [], [], 1.0))):
+    for change in (dict(blocks=["Betrug"]), dict(card=ScoreCard(12, 12, {}, [], [], 1.0))):
         before = {name: getattr(coin, name) for name in change}
         for values, expected in ((change, False), (before, True)):
             for name, value in values.items():
                 setattr(coin, name, value)
             assert after(30_000) is expected
 
-    # The check follows at once, but only one time
+    # The check follows at once, even if the regular checks have ended, but only one time
     scout.clock.now = lambda: now
     coin.next_deep_check = now + 300
     assert scout._due() == [] and not scout._urgent(coin)
     scout.coins = {"m": coin}
-    coin.evaluate_until = now + 9000
+    coin.evaluate_until = now - 1
     scout.apply_market(coin, make_market(30_000 / 60e9))
     assert scout._due() == [coin] and scout._urgent(coin)
     coin.next_deep_check = now + 300
@@ -205,6 +204,14 @@ def test_a_coin_that_takes_off_is_reported_without_many_points():
         scout.config.alerts.max_per_day = early
         scout.config.alerts.max_take_offs_per_hour = later
         assert (after(10_000), after(30_000)) == expected
+
+    coin.created_at, coin.card.score = now - 20 * DAY, 36     # an old coin that wakes up
+    assert after(30_000) and not after(10_000)
+    scout._alert(coin)
+    assert scout.storage.alerts()[0]["kind"] == "ERWACHT"
+    assert coin.card.reasons[0] == "Kurs seit der ersten Prüfung: 3.0x"
+    scout.config.alerts.max_per_day = 0
+    assert not after(30_000)
 
     scout.storage.add_snapshot("m", now, 36, [], {"mcap": 10_000.0})
     reborn = Scout(ScoutConfig(), None, scout.storage, scout.clock, print)

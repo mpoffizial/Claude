@@ -126,7 +126,7 @@ class AlertConfig:
     raise_per_alert: float = 1          # points more for every alert of the last hour
     take_off: tuple = (2.5, 8)          # a rise since the first check that is reported as well,
     take_off_min_score: float = 25      # with at least this many points
-    max_take_offs_per_hour: int = 3
+    max_take_offs_per_hour: int = 3     # young coins only, old ones count as max_per_day
     min_data_share: float = 0.6         # share of the score that rests on real data
     theme_cooldown_hours: float = 3     # one alert per theme, unless a much bigger coin appears
     milestones: tuple = (2, 5, 10, 25, 50, 100)

@@ -6,6 +6,7 @@ scams, followers, a real winner, a coin that crashes and one that wakes up.
 import asyncio
 import io
 import random
+import re
 
 import aiohttp
 import pytest
@@ -171,15 +172,16 @@ def test_finds_the_winner_early(result):
 def test_reports_a_coin_that_takes_off_later(result):
     alert = result["alerts"][result["cast"]["riser"].mint]
     assert alert["kind"] == "HEBT AB" and alert["score"] < 50
-    assert 19_000 < alert["mcap"] < 30_000 and alert["peak_multiple"] > 5
+    assert 19_000 < alert["mcap"] < 40_000 and alert["peak_multiple"] > 4
     text = next(text for text in result["console"] if "HEBT AB: Quiet Otter" in text)
-    assert "Kurs seit der ersten Prüfung: 2." in text
+    rise = re.search(r"Kurs seit der ersten Prüfung: (\d\.\d)x", text)
+    assert rise and 2.5 <= float(rise[1]) < 4      # it was worth 8,000 to 12,000 dollars then
 
 
 def test_finds_the_old_coin_that_wakes_up(result):
     alert = result["alerts"][result["cast"]["sleeper"].mint]
     assert alert["kind"] == "ERWACHT"
-    assert alert["peak_multiple"] > 3
+    assert alert["peak_multiple"] > 2
 
 
 def test_never_alerts_scams_duds_or_followers(result):

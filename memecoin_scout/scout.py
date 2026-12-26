@@ -389,8 +389,9 @@ class Scout:
             elif coin.candidate_since is None and is_candidate(coin, now, self.config.candidate):
                 coin.candidate_since = now
                 coin.evaluate_until = now + self.config.candidate.max_watch_hours * HOUR
-            elif not coin.took_off and not coin.blocks and self._takes_off(coin, now):
+            elif not coin.took_off and not coin.blocks and self._takes_off(coin):
                 coin.took_off, coin.next_deep_check = True, 0.0
+                coin.evaluate_until = max(coin.evaluate_until, now + HOUR)
         if coin.candidate_since is None and self._give_up(coin, now):
             return
         coin.next_check = now + self._interval(coin, now)
@@ -533,7 +534,7 @@ class Scout:
             coin.snapshot_id = self.storage.add_snapshot(
                 coin.mint, now, coin.card.points, coin.blocks, features
             )
-            coin.first_mcap = coin.market.mcap
+            coin.first_mcap, coin.took_off = coin.market.mcap, False
             coin.candidate_since = now      # measure closely from here on
             coin.next_check = min(coin.next_check, now + MINUTE)
         alive = True
@@ -629,16 +630,14 @@ class Scout:
         if coin.blocks or coin.card.data_share < limits.min_data_share:
             return False
         take_offs = [row["ts"] for row in alerts if row["kind"] == TAKE_OFF]
-        if self._takes_off(coin, now):
-            # The points are made for the first minutes. After that the rise says more.
-            if (
-                coin.card.score < limits.take_off_min_score
-                or sum(ts > now - HOUR for ts in take_offs) >= limits.max_take_offs_per_hour
-            ):
+        rises = self._takes_off(coin)
+        if rises and not self._old(coin, now):
+            if sum(ts > now - HOUR for ts in take_offs) >= limits.max_take_offs_per_hour:
                 return False
         elif len(alerts) - len(take_offs) >= 2 * limits.max_per_day:
             return False
-        elif coin.card.score < self.threshold(now):
+        # The points are made for the first minutes. After that the rise says more.
+        if coin.card.score < (limits.take_off_min_score if rises else self.threshold(now)):
             return False
         theme = self.tracker.theme(coin.name, coin.symbol)
         if theme and now - theme.alerted_at < limits.theme_cooldown_hours * HOUR:
@@ -646,7 +645,7 @@ class Scout:
             return (coin.market.volume_h1 or 0) >= 2 * theme.alerted_volume
         return True
 
-    def _takes_off(self, coin: Coin, now: float) -> bool:
+    def _takes_off(self, coin: Coin) -> bool:
         """
         Most new coins collapse within minutes. In the live test those that multiplied
         after their first check, and were still clean, mostly went on to double again.
@@ -655,7 +654,6 @@ class Scout:
         return bool(
             coin.first_mcap and enough <= value / coin.first_mcap <= too_late
             and value >= 0.8 * coin.peak_mcap       # not on its way down already
-            and not self._old(coin, now)
         )
 
     def _old(self, coin: Coin, now: float) -> bool:
@@ -663,11 +661,13 @@ class Scout:
 
     def _alert(self, coin: Coin) -> None:
         now = self.clock.now()
-        kind = "ERWACHT" if self._old(coin, now) else "FRÜH"
-        if self._takes_off(coin, now):
+        kind = "FRÜH"
+        if self._takes_off(coin):
             kind = TAKE_OFF
             rise = coin.market.mcap / coin.first_mcap
             coin.card.reasons.insert(0, f"Kurs seit der ersten Prüfung: {rise:.1f}x")
+        if self._old(coin, now):
+            kind = "ERWACHT"
         theme = self.tracker.theme(coin.name, coin.symbol)
         if theme:
             theme.alerted_at, theme.alerted_volume = now, coin.market.volume_h1 or 0
