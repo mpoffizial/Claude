@@ -12,12 +12,14 @@ Memecoin Scout: command line.
 import argparse
 import asyncio
 import logging
+import ssl
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
 import aiohttp
+import certifi
 
 from memecoin_scout.config import ScoutConfig, load_env_file
 from memecoin_scout.monitoring.alerts import alert_message, to_plain
@@ -31,7 +33,12 @@ logger = logging.getLogger("memecoin_scout")
 
 
 def make_session() -> aiohttp.ClientSession:
-    return aiohttp.ClientSession(trust_env=True, headers={"User-Agent": "memecoin-scout/1.0"})
+    secure = ssl.create_default_context()
+    secure.load_verify_locations(certifi.where())   # Python for the Mac comes without any
+    return aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(ssl=secure), trust_env=True,
+        headers={"User-Agent": "memecoin-scout/1.0"},
+    )
 
 
 def setup_logging(config: ScoutConfig, console: bool) -> None:

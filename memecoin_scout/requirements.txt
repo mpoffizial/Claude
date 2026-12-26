@@ -1,4 +1,5 @@
 aiohttp>=3.9
+certifi
 numpy>=1.24
 
 # Live dashboard in the terminal (optional)
