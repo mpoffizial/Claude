@@ -108,7 +108,7 @@ nachgemessen. Daraus entstehen drei Dinge:
 - **Gewinner-Wallets und Gewinner-Themen:** Wer früh große Anteile an mehreren Gewinnern hielt und
   welche Themen zuletzt liefen.
 
-Dafür braucht er mindestens 400 geprüfte Coins mit 30 Gewinnern, also etwa zwei Tage Dauerbetrieb.
+Dafür braucht er mindestens 400 geprüfte Coins mit 30 Gewinnern, also einige Tage Dauerbetrieb.
 **Die Startgewichte stammen aus Studien und einem kurzen Live-Test und sind nicht bewiesen.** Ob der
 Bot wirklich besser ist als Zufall, sagt dir `report` nach etwa 30 ausgewerteten Meldungen, auch
 wenn die Antwort Nein lautet.
@@ -121,14 +121,14 @@ Trefferquote. Einiges war trotzdem deutlich:
 
 - **Menge:** Rund 60 neue Coins pro Minute, davon blieben nach allen Filtern etwa 40 pro Stunde.
 - **Aufsteiger:** Von 29 jungen Coins, die den Betrugsfilter bestanden, erreichten 5 mindestens das
-  Doppelte und 3 davon das 8- bis 16-Fache. Fast alle anderen verloren.
+  Doppelte und 3 davon das 8- bis 16-Fache. Die meisten anderen verloren.
 - **Tempo:** Alle 5 Coins mit mehr als 135 neuen Käufern pro Minute stiegen um mindestens 50 %. Von
   14 Coins mit weniger als 80 verdoppelte sich keiner.
 - **Absturz:** Das Hoch kam meist 5 bis 20 Minuten nach dem Fund. Danach fielen viele Aufsteiger um
   80 bis 90 %. Einer stand bei 13,7x und eine halbe Stunde später bei 0,1x.
-- **Ausstieg:** Ein enger Ausstieg (30 % unter dem Höchststand) war in jeder Gruppe besser als ein
-  weiter oder gar keiner. Darauf beruht die Warnung des Bots.
-- **Betrugsfilter:** Von den gesperrten jungen Coins verloren 64 % binnen 20 Minuten mindestens
+- **Ausstieg:** Wer 30 % unter dem Höchststand verkaufte, stand im Schnitt besser da als mit 50 %.
+  Darauf beruht die Warnung des Bots. Trotzdem hätte ein Kauf aller sauberen Coins Verlust gebracht.
+- **Betrugsfilter:** Von den gesperrten jungen Coins verloren 61 % binnen 20 Minuten mindestens
   90 %, von den übrigen 7 %.
 
 ## Worauf die Strategie beruht
@@ -168,6 +168,7 @@ Alle Grenzwerte stehen mit Erklärung in `config.py`, zum Beispiel:
 | `AlertConfig.min_score_at_start` | Mindestpunktzahl, solange Vergleichswerte fehlen | 55 |
 | `CandidateConfig.min_mcap_usd` | Kleinster Marktwert, der geprüft wird | 8.000 $ |
 | `CandidateConfig.max_mcap_usd` | Darüber gilt ein Coin nicht mehr als früh | 3 Mio. $ |
+| `OutcomeConfig.trailing_stop` | Warnung, sobald ein gemeldeter Coin so weit unter seinem Höchststand liegt | 30 % |
 
 Daten und Log liegen im Ordner `memecoin_data`. Wer ihn löscht, löscht auch alles Gelernte.
 
