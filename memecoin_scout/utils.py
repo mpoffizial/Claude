@@ -42,6 +42,14 @@ def base58(raw: bytes) -> str:
     return "1" * (len(raw) - len(raw.lstrip(b"\0"))) + text
 
 
+def base58_bytes(address: str) -> bytes:
+    """The other way round."""
+    number = 0
+    for char in address:
+        number = number * 58 + _BASE58.index(char)
+    return number.to_bytes(32, "big")
+
+
 def num(value: Any, default: Optional[float] = None) -> Optional[float]:
     """Parse API numbers, which arrive as numbers, strings or null."""
     try:

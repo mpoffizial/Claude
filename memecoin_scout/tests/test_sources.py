@@ -91,9 +91,12 @@ def test_price_in_a_pool_of_the_exchange():
             currency, *reserves, on_paper.to_bytes(16, "little", signed=True)
         ) + b"more")
 
-    known = {"crashed": pool(1), "euro": pool(2, currency=b"E" * 32), "no coins": pool(3),
-             "no SOL": pool(4, on_paper=0), "wallet": account(b"", "1" * 32), "gone": None}
-    for number, coins, sol in ((1, 885_000_000, 3.0), (2, 5e8, 5), (3, 7, 5), (4, 5e6, 0.01)):
+    known = {"crashed": pool(1), "worthless": pool(2, on_paper=-6_000_000),
+             "euro": pool(3, currency=b"E" * 32), "no coins": pool(4),
+             "no SOL": pool(5, on_paper=0), "wallet": account(b"", "1" * 32), "gone": None}
+    for number, coins, sol in (
+        (1, 885_000_000, 3.0), (2, 8e8, 0.03), (3, 5e8, 5), (4, 7, 5), (5, 5e6, 0)
+    ):
         for kind, amount in ((1, coins * 10 ** 6), (2, sol * 10 ** 9)):
             address = base58(bytes([number, kind]) + bytes(30))
             known[address] = account(int(amount).to_bytes(8, "little"), "Token")
@@ -105,14 +108,31 @@ def test_price_in_a_pool_of_the_exchange():
 
     service = chain.Chain(None)
     service.accounts = accounts
-    prices = asyncio.run(service.prices(list(known)[:6]))
-    assert list(prices) == ["crashed"] and round(prices["crashed"] * 1e9, 2) == 23.28
-    assert asked == [(6, {"offset": 0, "length": 261}), (6, {"offset": 64, "length": 8})]
+    prices = asyncio.run(service.prices({name: name for name in list(known)[:7]}))
+    assert {name: round(price * 1e9, 5) for name, price in prices.items()} == {
+        "crashed": 23.27684, "worthless": 0.03,
+    }
+    head, tail = {"offset": 0, "length": 261}, {"offset": 64, "length": 8}
+    assert asked == [(7, head), (8, tail)]
+
+    # A real coin and its pool: the address can be calculated as soon as the curve is sold out
+    mint = "Gzun37CqXHXUQbUwpYj87wqVEuMCWuNdwab4GLhNpump"
+    assert chain.pool_address(mint) == "327hx6mbBHMH3uCP5we8XnFtfd4g6N8nY32CVxDCmrxs"
+    known["curve"] = account(
+        chain.CURVE.pack(0, 0, 0, 0, 0, True, b"", b"", b""), chain.PUMP_FUN
+    )
+    assert asyncio.run(service.prices({mint: "curve"})) == {mint: chain.SOLD_OUT}   # not yet there
+    known[chain.pool_address(mint)] = known["crashed"]
+    asked.clear()
+    assert asyncio.run(service.prices({mint: "curve"})) == {mint: prices["crashed"]}
+    assert asked == [(1, head), (1, head), (2, tail)]
+    known[chain.pool_address(mint)] = known["no coins"]
+    assert asyncio.run(service.prices({mint: "curve"})) == {}
 
     async def half(addresses, **options):       # the second question fails
         return [known[address] for address in addresses] if options["dataSlice"]["offset"] == 0 else []
     service.accounts = half
-    assert asyncio.run(service.prices(["crashed", "gone"])) == {}
+    assert asyncio.run(service.prices({"a": "crashed", "b": "gone"})) == {}
     assert base58(SOL_BYTES) == chain.SOL and base58(bytes(32)) == "1" * 32
 
 

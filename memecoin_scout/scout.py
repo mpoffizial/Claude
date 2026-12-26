@@ -295,11 +295,11 @@ class Scout:
             return
         now = self.clock.now()
         due = [coin for coin in self.coins.values() if self._live_check_due(coin, now)]
-        prices = await self.chain.prices([coin.pair for coin in due])
+        prices = await self.chain.prices({coin.mint: coin.pair for coin in due})
         enough = self.config.candidate.min_mcap_usd / LAUNCHPAD_SUPPLY / self.sol_usd
         wanted = []
         for coin in due:
-            coin.live_checked, price = now, prices.get(coin.pair, 0)
+            coin.live_checked, price = now, prices.get(coin.mint, 0)
             coin.peak_mcap = max(coin.peak_mcap, price * self.sol_usd * LAUNCHPAD_SUPPLY)
             if coin.alerted_at is None:
                 if price >= enough:
@@ -327,10 +327,10 @@ class Scout:
         in that time, but the chain has the real price.
         """
         markets = [market for market in markets if market.on_chain]
-        prices = await self.chain.prices([market.pair for market in markets])
+        prices = await self.chain.prices({market.mint: market.pair for market in markets})
         for market in markets:
-            if market.pair in prices:
-                market.move_to(prices[market.pair])
+            if market.mint in prices:
+                market.move_to(prices[market.mint])
 
     async def refresh_markets(self) -> None:
         now = self.clock.now()
@@ -400,7 +400,7 @@ class Scout:
             self.sol_usd = market.price / market.price_sol
         coin.market = market
         coin.peak_mcap = max(coin.peak_mcap, market.mcap or 0)
-        changed = before is None
+        changed = before is None or market.pair != coin.pair
         if before and before.on_curve and not market.on_curve and coin.migrated_at is None:
             coin.migrated_at, changed = now, True
         if coin.created_at is None:

@@ -6,11 +6,12 @@ about 50 seconds after its launch, and its prices are 30 seconds old on average.
 """
 
 import base64
+import hashlib
 import struct
 from typing import Any, Optional
 
 from memecoin_scout.data.http import Api
-from memecoin_scout.utils import as_dict, as_list, base58, is_mint
+from memecoin_scout.utils import as_dict, as_list, base58, base58_bytes, is_mint
 
 MAX_ACCOUNTS = 100      # per request
 
@@ -29,9 +30,39 @@ POOL = struct.Struct("<75x32s32x32s32s42x16s")
 SOL = "So11111111111111111111111111111111111111112"
 BALANCE = (64, 8)       # where the account of a coin or of wrapped SOL has its balance
 
-# With less of either someone has emptied the pool, and what is left has no real price.
-# So few coins would only be left in an honest pool at a value of a billion dollars.
-MIN_COINS, MIN_SOL = 10 ** 12, 10 ** 9      # a million coins, one SOL
+# With fewer coins someone has emptied the pool, and what is left has no real price.
+# In an honest pool so few would only be left at a value of a billion dollars.
+MIN_COINS = 10 ** 12    # a million, each has six decimals
+
+# The curve Ed25519, on which all keys of Solana wallets lie
+PRIME = 2 ** 255 - 19
+CURVE_D = -121665 * pow(121666, -1, PRIME)
+
+
+def _derived(program: str, *seeds: bytes) -> bytes:
+    """
+    Address of an account that belongs to a program: the first hash that is not
+    the key of a possible wallet.
+    """
+    seed = b"".join(seeds)
+    for number in range(255, -1, -1):
+        raw = hashlib.sha256(
+            seed + bytes([number]) + base58_bytes(program) + b"ProgramDerivedAddress"
+        ).digest()
+        y2 = pow(int.from_bytes(raw, "little") % 2 ** 255, 2, PRIME)
+        if pow((y2 - 1) * (CURVE_D * y2 + 1), (PRIME - 1) // 2, PRIME) == PRIME - 1:
+            return raw
+    raise ValueError("no address")
+
+
+def pool_address(mint: str) -> str:
+    """
+    Where a coin from Pump.fun is traded once its curve is sold out. DexScreener
+    only names the pool about a minute later.
+    """
+    coin = base58_bytes(mint)
+    creator = _derived(PUMP_FUN, b"pool-authority", coin)
+    return base58(_derived(PUMP_SWAP, b"pool", bytes(2), creator, coin, base58_bytes(SOL)))
 
 
 def _content(account: Any, program: str, layout: struct.Struct) -> Optional[tuple]:
@@ -110,19 +141,26 @@ class Chain:
             result += accounts if len(accounts) == len(batch) else [None] * len(batch)
         return result
 
-    async def prices(self, addresses: list) -> dict:
-        """address -> current price in SOL, for Pump.fun's curves and pools among them."""
+    async def prices(self, places: dict) -> dict:
+        """
+        mint -> current price in SOL. places: mint -> address of its curve or pool.
+        From a sold-out curve the way leads on to the pool the coin has moved to.
+        """
+        found = list(zip(places, await self._read(list(places.values()), 0, POOL.size)))
+        moved = [mint for mint, account in found if curve_price(account) == SOLD_OUT]
+        found += zip(moved, await self._read([pool_address(m) for m in moved], 0, POOL.size))
         prices, pools = {}, {}
-        for address, account in zip(addresses, await self._read(addresses, 0, POOL.size)):
+        for mint, account in found:
             price, pool = curve_price(account), pool_reserves(account)
             if price:
-                prices[address] = price
+                prices[mint] = price
             elif pool:
-                pools[address] = pool
+                prices.pop(mint, None)      # the last one of its curve is history
+                pools[mint] = pool
         accounts = [account for coins, sol, _ in pools.values() for account in (coins, sol)]
         balances = [balance(account) for account in await self._read(accounts, *BALANCE)]
-        for (address, pool), coins, sol in zip(pools.items(), balances[::2], balances[1::2]):
+        for (mint, pool), coins, sol in zip(pools.items(), balances[::2], balances[1::2]):
             sol += pool[2]
-            if coins >= MIN_COINS and sol >= MIN_SOL:
-                prices[address] = (sol / 1e9) / (coins / 1e6)
+            if coins >= MIN_COINS and sol > 0:
+                prices[mint] = (sol / 1e9) / (coins / 1e6)
         return prices

@@ -17,8 +17,8 @@ def make_scout(**answers) -> Scout:
     async def markets(mints):
         return {mint: answers["market"] for mint in mints}
 
-    async def prices(addresses):
-        return {address: answers["chain"][address] for address in addresses}
+    async def prices(places):
+        return {mint: answers["chain"][pair] for mint, pair in places.items()}
 
     scout.dex.markets, scout.chain.prices = markets, prices
     return scout
@@ -44,7 +44,7 @@ def test_a_new_coin_is_noticed_on_the_chain_before_dexscreener_shows_the_price()
     assert round(coins[0].market.change_h1) == 700      # 100 % up, and four times that since
     assert coins[1].market is None and coins[1].live_checked
     # The chain has seen the high, DexScreener only what is left of it
-    scout.chain.prices = lambda addresses: asyncio.sleep(0, dict.fromkeys(addresses, 1e-7))
+    scout.chain.prices = lambda places: asyncio.sleep(0, dict.fromkeys(places, 1e-7))
     asyncio.run(scout._refresh_batch(coins[:1]))
     assert build_features(coins[0], now)["peak_share"] == 0.25
 
@@ -58,12 +58,12 @@ def test_reported_coins_are_followed_on_the_chain():
     coin.market, coin.alerted_at, coin.alert_price = make_market(), now, 1e-7 * 60
     scout.coins = {"m": coin}
     for price, told in ((1.9e-7, 0), (2.1e-7, 1), (1.6e-7, 1), (1.4e-7, 2), (1e-7, 2)):
-        scout.chain.prices = lambda addresses, p=price: asyncio.sleep(0, {"p": p})
+        scout.chain.prices = lambda places, p=price: asyncio.sleep(0, {"m": p})
         asyncio.run(scout.watch_live())
         assert len(messages) == told
     assert "2.1x" in messages[0] and "33 % unter dem Höchststand" in messages[1]
 
-    scout.chain.prices = lambda addresses: asyncio.sleep(0, dict.fromkeys(addresses, 9e-7))
+    scout.chain.prices = lambda places: asyncio.sleep(0, dict.fromkeys(places, 9e-7))
     for exchange, multiple in (("raydium", 1), ("pumpswap", 9)):    # the chain knows this one
         coin.market.dex = exchange
         asyncio.run(scout.watch_live())
@@ -139,7 +139,7 @@ def test_no_alert_if_the_coin_collapses_during_the_check():
     assert not coin.blocks and coin.alerted_at is None and round(coin.market.mcap) == 2_400
     assert scout.storage.best_scores(0) == ([], 0)          # nor does it raise the bar for others
 
-    scout.chain.prices = lambda addresses: asyncio.sleep(0, {"p": 3e-7})
+    scout.chain.prices = lambda places: asyncio.sleep(0, {"m": 3e-7})
     asyncio.run(scout._examine(coin, {"mintAuthority": None}))
     assert coin.alerted_at and round(coin.alert_price, 7) == 1.8e-5
 
