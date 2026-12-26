@@ -266,7 +266,7 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
         cons.append(
             f"Serie: schon {f['earlier_copies']:.0f} Coins mit gleichem Namen und gleichen Links"
         )
-        penalty += 6
+        penalty += 3
     elif copies >= 5 and not narrative and not topic:
         cons.append(f"{copies} weitere Coins mit gleichem Namen")
         penalty += 4

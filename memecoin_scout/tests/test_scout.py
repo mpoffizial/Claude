@@ -84,9 +84,9 @@ def test_only_the_best_coins_of_the_day_are_reported():
 def test_every_alert_raises_the_bar_for_the_next_hour():
     scout, now = make_scout(), 100 * DAY
     coin = Coin("m", "Moo", "MOO", "x", now)
-    coin.market, coin.card = make_market(), ScoreCard(58, 58, {}, [], [], 1.0)
-    assert scout._worth_an_alert(coin, now)
+    coin.market, coin.card = make_market(), ScoreCard(56.5, 56.5, {}, [], [], 1.0)
+    assert scout.threshold(now) == 55 and scout._worth_an_alert(coin, now)
     for minutes in (50, 40):
         scout.storage.add_alert(coin, now - minutes * 60, "FRÜH", "")
-    assert not scout._worth_an_alert(coin, now)             # 55 points are no longer enough
+    assert scout.threshold(now) == 57 and not scout._worth_an_alert(coin, now)
     assert scout._worth_an_alert(coin, now + 15 * 60)       # the first one is an hour ago

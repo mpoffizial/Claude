@@ -569,24 +569,25 @@ class Scout:
     def threshold(self, now: float) -> float:
         """
         Report only the best. The points alone are a guess, so what counts is the
-        comparison with all other coins of the last 24 hours.
+        comparison with all other coins of the last 24 hours. Every alert raises
+        the bar for an hour, so a wild phase does not flood the phone.
         """
         limits = self.config.alerts
         best, hours = self.storage.best_scores(now - DAY)
         if len(best) < 50:
-            return limits.min_score_at_start
-        rank = max(1, round(limits.max_per_day * min(hours, 24) / 24))
-        return max(limits.min_score, best[rank - 1])
+            bar = limits.min_score_at_start
+        else:
+            rank = max(1, round(limits.max_per_day * min(hours, 24) / 24))
+            bar = max(limits.min_score, best[rank - 1])
+        return bar + limits.raise_per_alert * len(self.storage.alerts(now - HOUR))
 
     def _worth_an_alert(self, coin: Coin, now: float) -> bool:
         limits = self.config.alerts
         if coin.blocks or coin.card.data_share < limits.min_data_share:
             return False
-        today = self.storage.alerts(now - DAY)
-        last_hour = sum(row["ts"] > now - HOUR for row in today)
-        if len(today) >= 2 * limits.max_per_day:
+        if len(self.storage.alerts(now - DAY)) >= 2 * limits.max_per_day:
             return False
-        if coin.card.score < self.threshold(now) + limits.raise_per_alert * last_hour:
+        if coin.card.score < self.threshold(now):
             return False
         theme = self.tracker.theme(coin.name, coin.symbol)
         if theme and now - theme.alerted_at < limits.theme_cooldown_hours * HOUR:
