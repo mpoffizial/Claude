@@ -75,6 +75,16 @@ def test_nothing_is_claimed_before_the_warm_up():
     assert add_wave(tracker, "Moo Deng", 0.4 * HOUR, 9) == []
 
 
+def test_a_few_old_coins_do_not_replace_the_warm_up():
+    # Lists of active coins contain launches from all day long
+    tracker = NarrativeTracker(NarrativeConfig())
+    for i in range(20):
+        tracker.add_launch(f"old{i}", f"Old {i}", "", f"o{i}", i * HOUR)
+    for i in range(500):
+        tracker.add_launch(f"new{i}", f"New {i}", "", f"n{i}", 20 * HOUR + i)
+    assert tracker.warm_up_minutes > 45
+
+
 def test_offline_time_does_not_make_normal_topics_look_new():
     tracker = tracker_after_quiet_hours(2)
     for i in range(40):

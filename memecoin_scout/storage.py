@@ -109,9 +109,10 @@ class Storage:
         return Coin(**dict(row)) if row else None
 
     def launches_since(self, ts: float) -> list:
+        """Coins that were discovered within an hour of their launch, oldest first."""
         return self._all(
             """SELECT mint, name, symbol, creator, created_at FROM coins
-               WHERE created_at >= ? ORDER BY created_at""", ts
+               WHERE created_at >= ? AND first_seen - created_at < 3600 ORDER BY created_at""", ts
         )
 
     def count_coins(self, since: float = 0) -> int:

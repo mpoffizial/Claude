@@ -86,7 +86,7 @@ class NarrativeTracker:
         self._older_count: Counter = Counter()              # key -> launches before the window
         self._index: dict = defaultdict(dict)               # key -> {mint: name}
         self._known: set = set()
-        self._buckets: Counter = Counter()                  # 10-minute slots the bot was online
+        self._buckets: Counter = Counter()                  # 10-minute slot -> launches
         self._topics: dict = {}                             # joined words -> Topic
         self._metas: list = []
         self.winner_words: dict = {}                        # key -> how much more often it won
@@ -122,9 +122,11 @@ class NarrativeTracker:
     def observed(self) -> float:
         """
         Seconds of launches known from the last 24 h. Only time the bot was
-        online counts, otherwise a gap would look like a quiet market.
+        online counts, otherwise a gap would look like a quiet market. Lists of
+        active coins add a few older launches, so nearly empty slots do not count.
         """
-        return len(self._buckets) * BUCKET_SECONDS
+        few = max(self._buckets.values(), default=0) / 10
+        return sum(count > few for count in self._buckets.values()) * BUCKET_SECONDS
 
     @property
     def warm_up_minutes(self) -> float:

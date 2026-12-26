@@ -50,7 +50,11 @@ def test_coin_survives_a_round_trip_and_old_data_is_dropped():
         storage.add_price(coin.mint, 1000.0, 1.0)
     storage.add_snapshot("kept", 1000.0, 50, ["Top 10 halten 80 %"], {"mcap": 1.0})
     assert storage.load_coin("kept").name == "Moo Deng"
-    storage.prune(1000.0 + 8 * DAY, DAY)
+    late = make_coin("found a day later")
+    late.first_seen += DAY
+    storage.save_coin(late)
+    assert [row["mint"] for row in storage.launches_since(0)] == ["kept", "forgotten"]
+    storage.prune(1000.0 + 5 * DAY, DAY)
     assert storage.load_coin("kept") and storage.load_coin("forgotten") is None
     assert storage.price_path("kept", 0, 1e12) == []
 
