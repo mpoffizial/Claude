@@ -300,6 +300,7 @@ class Scout:
         wanted = []
         for coin in due:
             coin.live_checked, price = now, prices.get(coin.pair, 0)
+            coin.peak_mcap = max(coin.peak_mcap, price * self.sol_usd * LAUNCHPAD_SUPPLY)
             if coin.alerted_at is None:
                 if price >= enough:
                     wanted.append(coin)

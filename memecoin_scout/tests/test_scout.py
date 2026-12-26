@@ -6,6 +6,7 @@ from memecoin_scout.config import ScoutConfig
 from memecoin_scout.models import Coin, Market, SafetyData, ScoreCard
 from memecoin_scout.scout import Scout
 from memecoin_scout.storage import DAY, Storage
+from memecoin_scout.strategy.scoring import build_features
 from memecoin_scout.utils import Clock
 
 
@@ -42,6 +43,10 @@ def test_a_new_coin_is_noticed_on_the_chain_before_dexscreener_shows_the_price()
     assert coins[0].candidate_since and round(coins[0].market.mcap) == 24_000
     assert round(coins[0].market.change_h1) == 700      # 100 % up, and four times that since
     assert coins[1].market is None and coins[1].live_checked
+    # The chain has seen the high, DexScreener only what is left of it
+    scout.chain.prices = lambda addresses: asyncio.sleep(0, dict.fromkeys(addresses, 1e-7))
+    asyncio.run(scout._refresh_batch(coins[:1]))
+    assert build_features(coins[0], now)["peak_share"] == 0.25
 
 
 def test_reported_coins_are_followed_on_the_chain():

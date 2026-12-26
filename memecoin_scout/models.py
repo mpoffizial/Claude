@@ -160,7 +160,7 @@ class Coin:
     next_check: float = 0.0             # next market lookup
     live_checked: float = 0.0           # last look at its bonding curve on the chain
     market: Optional[Market] = None
-    peak_mcap: float = 0.0
+    peak_mcap: float = 0.0              # highest market cap seen so far
 
     # Set once the coin shows enough traction to be examined closely
     candidate_since: Optional[float] = None
