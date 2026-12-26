@@ -15,6 +15,7 @@ import logging
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Optional
 
 import aiohttp
 
@@ -186,23 +187,33 @@ def save_env(path: Path, values: dict) -> None:
 
 # -- entry point ------------------------------------------------------------------
 
-def parse_arguments() -> argparse.Namespace:
+COMMANDS = {
+    "run": "Bot starten (Standard)",
+    "report": "Wie gut waren die Meldungen?",
+    "check": "einen Coin prüfen: check ADRESSE",
+    "trends": "Was geht gerade viral?",
+    "winners": "Wie haben große Coins angefangen?",
+    "telegram": "Meldungen aufs Handy einrichten",
+}
+
+
+def parse_arguments(arguments: Optional[list] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m memecoin_scout",
         description="Findet junge Solana-Meme-Coins mit echter Nachfrage und meldet sie.",
+        epilog="Befehle:\n" + "\n".join(f"  {c:10} {text}" for c, text in COMMANDS.items()),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--data", default="memecoin_data", help="Ordner für Datenbank und Log")
-    commands = parser.add_subparsers(dest="command")
-    start = commands.add_parser("run", help="Bot starten (Standard)")
-    for target, default in ((parser, False), (start, argparse.SUPPRESS)):
-        target.add_argument("--no-dashboard", action="store_true", default=default,
-                            help="nur Textzeilen ausgeben")
-    commands.add_parser("report", help="Wie gut waren die Meldungen?")
-    commands.add_parser("winners", help="Wie haben große Coins angefangen?")
-    commands.add_parser("check", help="Einen Coin prüfen").add_argument("adresse")
-    commands.add_parser("trends", help="Was geht gerade viral?")
-    commands.add_parser("telegram", help="Meldungen aufs Handy einrichten")
-    return parser.parse_args()
+    parser.add_argument("command", nargs="?", default="run", choices=COMMANDS, metavar="befehl",
+                        help="siehe unten, ohne Angabe startet der Bot")
+    parser.add_argument("address", nargs="?", metavar="adresse", help="nur für check")
+    parser.add_argument("--data", default="memecoin_data", metavar="ORDNER",
+                        help="Ordner für Datenbank und Log")
+    parser.add_argument("--no-dashboard", action="store_true", help="nur Textzeilen ausgeben")
+    result = parser.parse_args(arguments)
+    if result.command == "check" and not result.address:
+        parser.error("Bitte die Adresse des Coins angeben: check ADRESSE")
+    return result
 
 
 def main() -> None:
@@ -213,14 +224,14 @@ def main() -> None:
     env_file = Path(".env")
     load_env_file(str(env_file))
     config = ScoutConfig(data_dir=arguments.data, dashboard=not arguments.no_dashboard)
-    command = arguments.command or "run"
+    command = arguments.command
     try:
         if command == "report":
             report(config)
         elif command == "winners":
             asyncio.run(show_winners(config))
         elif command == "check":
-            asyncio.run(check(config, arguments.adresse))
+            asyncio.run(check(config, arguments.address))
         elif command == "trends":
             asyncio.run(show_trends(config))
         elif command == "telegram":

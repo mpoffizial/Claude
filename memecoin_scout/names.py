@@ -17,13 +17,14 @@ STOP_WORDS = frozenset(
 _CAMEL_CASE = re.compile(r"(?<=[a-z])(?=[A-Z])")
 
 
-def words(text: str) -> list:
-    """'Official MooDeng 🦛' -> ['moo', 'deng']"""
+@lru_cache(maxsize=50_000)
+def words(text: str) -> tuple:
+    """'Official MooDeng 🦛' -> ('moo', 'deng')"""
     plain = "".join(
         ch for ch in unicodedata.normalize("NFKD", text) if unicodedata.category(ch) != "Mn"
     )
     plain = _CAMEL_CASE.sub(" ", unicodedata.normalize("NFC", plain)).lower()
-    return [word for word in re.findall(r"[^\W_]+", plain) if word not in STOP_WORDS]
+    return tuple(word for word in re.findall(r"[^\W_]+", plain) if word not in STOP_WORDS)
 
 
 def _is_key(key: str) -> bool:

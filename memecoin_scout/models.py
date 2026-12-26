@@ -81,7 +81,7 @@ class SafetyData:
     dangerous_extensions: list = field(default_factory=list)
     rugged: bool = False
     rug_score: Optional[float] = None
-    danger_flags: list = field(default_factory=list)
+    danger_flags: list = field(default_factory=list)        # complete sentences
     top10_pct: Optional[float] = None
     max_holder_pct: Optional[float] = None
     dev_pct: Optional[float] = None

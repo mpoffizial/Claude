@@ -22,7 +22,7 @@ def knock_outs(coin: Coin, config: SafetyConfig) -> list:
     reasons += data.dangerous_extensions
     if data.rugged:
         reasons.append("RugCheck: bereits als Betrug erkannt")
-    reasons += [f"RugCheck-Warnung: {flag}" for flag in data.danger_flags]
+    reasons += data.danger_flags
 
     for value, limit, text in (
         (data.top10_pct, config.max_top10_pct, "Top 10 halten"),
@@ -36,6 +36,14 @@ def knock_outs(coin: Coin, config: SafetyConfig) -> list:
     if market is not None:
         if (market.buys_h1 or 0) >= 40 and market.sells_h1 == 0:
             reasons.append("Niemand hat bisher verkauft (Verkauf evtl. gesperrt)")
+        elif (market.buyers_h1 or 0) >= 100 and market.sellers_h1 is not None and (
+            market.sellers_h1 < config.min_seller_share * market.buyers_h1
+        ):
+            # Real crowds take profits. Here a few wallets do all the selling.
+            reasons.append(
+                f"Vorgetäuschter Handel: {market.buyers_h1:.0f} Käufer, "
+                f"aber nur {market.sellers_h1:.0f} Verkäufer"
+            )
         if not market.on_curve:
             if market.liquidity is not None and market.liquidity < config.min_dex_liquidity_usd:
                 reasons.append(f"Zu wenig Liquidität (${market.liquidity:.0f})")

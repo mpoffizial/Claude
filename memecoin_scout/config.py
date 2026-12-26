@@ -89,6 +89,7 @@ class SafetyConfig:
     min_dex_liquidity_usd: float = 3_000
     min_lp_locked_pct: float = 50
     min_graduation_seconds: float = 120  # faster means one buyer bought the whole curve
+    min_seller_share: float = 0.12      # fewer sellers per buyer means staged trading
 
 
 @dataclass

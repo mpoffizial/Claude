@@ -254,7 +254,7 @@ class Storage:
         self.db.execute("DELETE FROM prices WHERE ts < ?", (now - horizon_seconds - 7200,))
         self.db.execute(
             """DELETE FROM coins WHERE first_seen < ? AND mint NOT IN (SELECT mint FROM snapshots)
-               AND mint NOT IN (SELECT mint FROM alerts)""", (now - 7 * DAY,)
+               AND mint NOT IN (SELECT mint FROM alerts)""", (now - 3 * DAY,)
         )
         self.db.execute(
             "DELETE FROM wallets WHERE buys < 3 AND last_seen < ?", (now - 14 * DAY,)

@@ -86,17 +86,33 @@ def test_rugcheck_ignores_pools_and_finds_the_creator():
             {"address": "x3", "owner": WALLET, "pct": 6, "insider": True},
             {"address": "x4", "owner": "somebody", "pct": 4},
         ],
-        "markets": [{"lp": {"lpLockedPct": 0}}, {"lp": {"lpLockedPct": 100}}, {"lp": None}],
+        "markets": [{"pubkey": "small", "lp": {"lpLockedPct": 100, "quoteUSD": 3}},
+                    {"pubkey": "big", "lp": {"lpLockedPct": 0, "quoteUSD": 13_000}}, {"lp": None}],
         "risks": [{"name": "Low Liquidity", "level": "danger"},
                   {"name": "Copycat token", "level": "danger"}, {"name": "x", "level": "warn"}],
     }
     data = safety_sources.parse_report(report, POOL, "")
     assert (data.top10_pct, data.max_holder_pct, data.dev_pct, data.insider_pct) == (10, 6, 6, 6)
     assert data.freeze_authority and data.mint_authority is False
-    assert data.danger_flags == ["Copycat token"] and data.lp_locked_pct == 100
+    assert data.danger_flags == ["RugCheck-Warnung: Copycat token"]
+    # Locking a tiny second pool is an old trick; the pool that is traded counts
+    assert data.lp_locked_pct == 0
+    report["markets"][0]["pubkey"] = POOL
+    assert safety_sources.parse_report(report, POOL, "").lp_locked_pct == 100
     # The chain is right, even if RugCheck answers from an old cache
     merged = safety_sources.merge_onchain(data, {"mintAuthority": WALLET, "freezeAuthority": None})
     assert merged.mint_authority and not merged.freeze_authority
+
+
+def test_special_holders():
+    curve, agent = safety_sources.METEORA_CURVE, safety_sources.MAYHEM_AGENT
+    report = {"topHolders": [{"owner": curve, "address": "a", "pct": 80},
+                             {"owner": agent, "address": "b", "pct": 12},
+                             {"owner": WALLET, "address": "c", "pct": 3}]}
+    data = safety_sources.parse_report(report, POOL, "", on_curve=True)
+    assert data.top10_pct == 3 and "KI-Agent von Pump.fun hält 12 %" in data.danger_flags[0]
+    # Traded elsewhere while 80 % are still for sale on the curve: that is a trap
+    assert safety_sources.parse_report(report, POOL, "").max_holder_pct == 80
 
 
 def test_dangerous_token_extensions():
@@ -115,17 +131,33 @@ def test_dangerous_token_extensions():
 
 def test_trend_feeds():
     google = """<rss xmlns:ht="https://trends.google.com/trending/rss"><channel><item>
-        <title>chill guy</title><ht:approx_traffic>50,000+</ht:approx_traffic>
-        </item></channel></rss>"""
-    topic = trends.parse_google_trends(google, 5.0)[0]
-    assert (topic.label, topic.weight) == ("chill guy", 0.8)
+        <title>chill guy</title><ht:approx_traffic>200,000+</ht:approx_traffic></item>
+        <item><title>everton vs sunderland</title><ht:approx_traffic>1M+</ht:approx_traffic></item>
+        <item><title>bc ferries</title><ht:approx_traffic>500+</ht:approx_traffic></item>
+        </channel></rss>"""
+    (topic,) = trends.parse_google_trends(google, 5.0)
+    assert (topic.label, topic.weight) == ("chill guy", 0.7)
     assert topic.matches("Just A Chill Guy", "CHILL") and topic.matches("x", "CHILLGUY")
     assert not topic.matches("Chill Dog", "CHILL")
 
-    news = "<rss><channel><item><title>What Is ‘Moo Deng’ And Why?</title></item></channel></rss>"
-    assert [t.label for t in trends.parse_knowyourmeme(news, 5.0, False)] == ["Moo Deng"]
+    def memes(*titles, now=5.0, date="", **options):
+        items = "".join(f"<item><title>{t}</title><pubDate>{date}</pubDate></item>" for t in titles)
+        xml = f"<rss><channel>{items}</channel></rss>"
+        return {t.label: t.weight for t in trends.parse_knowyourmeme(xml, now, **options)}
+    assert list(memes(
+        "What Is ‘Moo Deng’ And Why?", "It's Time To Put 'Ding Fries Are Done' On Repeat",
+        "It's The Time Of Year For 'Season's Greetings'", "It's Here And It's Big",
+        titles_are_memes=False,
+    )) == ["Moo Deng", "Ding Fries Are Done", "Season's Greetings"]
+    entries = memes("Gnome Floyd / Gnoyd", "Lion (Slang)", titles_are_memes=True)
+    assert list(entries) == ["Gnome Floyd", "Gnoyd", "Lion"]
+    assert entries["Gnome Floyd"] == 1.0 and entries["Lion"] < 0.5      # fits too many coins
+    old = "Wed, 16 Dec 2026 15:54:40 -0500"
+    assert memes("Doomcat", date=old, now=1798000000, titles_are_memes=True)
+    assert not memes("Doomcat", date=old, now=1800000000, titles_are_memes=True)
     assert trends.parse_google_trends("<html>Access denied", 5.0) == []
     assert trends.parse_bluesky({"trends": [{"displayName": "Penguins"}]}, 5.0)[0].weight == 0.3
+    assert trends.parse_bluesky({"error": "x"}, 5.0) == []
 
 
 def test_http_backs_off_and_recovers():

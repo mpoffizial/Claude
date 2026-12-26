@@ -17,8 +17,14 @@ NOT_A_PERSON = {"AMM", "LOCKER", "BURN", "LAUNCHPAD"}   # RugCheck account types
 # RugCheck flags every young coin with these, so they carry no information here
 EXPECTED_FOR_NEW_COINS = ("liquidity", "lp providers", "creator history")
 
+# Holds the unsold coins of every Meteora bonding curve. RugCheck does not know it.
+METEORA_CURVE = "FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM"
 
-def parse_report(report: dict, pair: str, creator: str) -> SafetyData:
+# Pump.fun's "Mayhem mode": an AI agent gets extra coins and trades with them
+MAYHEM_AGENT = "BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s"
+
+
+def parse_report(report: dict, pair: str, creator: str, on_curve: bool = False) -> SafetyData:
     data = SafetyData(rugcheck_ok=True)
     token = as_dict(report.get("token"))
     if token:
@@ -28,7 +34,7 @@ def parse_report(report: dict, pair: str, creator: str) -> SafetyData:
     data.rug_score = num(report.get("score_normalised"))
     data.holders = num(report.get("totalHolders"))
     data.danger_flags = [
-        clean_text(risk.get("name"), 60)
+        f"RugCheck-Warnung: {clean_text(risk.get('name'), 60)}"
         for risk in map(as_dict, as_list(report.get("risks")))
         if risk.get("level") == "danger"
         and not any(word in str(risk.get("name")).lower() for word in EXPECTED_FOR_NEW_COINS)
@@ -44,6 +50,14 @@ def parse_report(report: dict, pair: str, creator: str) -> SafetyData:
         # Skip pools and lockers. The bonding curve itself is the pair address.
         if share is None or kinds & NOT_A_PERSON or pair in (owner, address):
             continue
+        if owner == METEORA_CURVE and on_curve:
+            continue
+        if owner == MAYHEM_AGENT:
+            if share >= 5:
+                data.danger_flags.append(
+                    f"KI-Agent von Pump.fun hält {share:.0f} % und kann verkaufen (Mayhem-Modus)"
+                )
+            continue
         people.append((share, owner, holder.get("insider") is True))
     if people:
         people.sort(reverse=True)
@@ -53,13 +67,15 @@ def parse_report(report: dict, pair: str, creator: str) -> SafetyData:
         if creator:
             data.dev_pct = sum(share for share, owner, _ in people if owner == creator)
 
-    locks = [
-        num(as_dict(as_dict(market).get("lp")).get("lpLockedPct"))
-        for market in as_list(report.get("markets"))
-    ]
-    locks = [lock for lock in locks if lock is not None]
-    if locks:
-        data.lp_locked_pct = max(locks)
+    # Scammers lock a tiny second pool, so look at the one that is really traded
+    pools = []
+    for market in map(as_dict, as_list(report.get("markets"))):
+        lp = as_dict(market.get("lp"))
+        locked = num(lp.get("lpLockedPct"))
+        if locked is not None:
+            pools.append((market.get("pubkey") == pair, num(lp.get("quoteUSD"), 0.0), locked))
+    if pools:
+        data.lp_locked_pct = max(pools)[2]
     return data
 
 
@@ -90,9 +106,12 @@ class SafetySources:
         self._rugcheck = rugcheck
         self._rpc = rpc
 
-    async def report(self, mint: str, pair: str, creator: str) -> Optional[SafetyData]:
+    async def report(self, mint: str, pair: str, creator: str,
+                     on_curve: bool) -> Optional[SafetyData]:
         answer = await self._rugcheck.get(f"/v1/tokens/{mint}/report")
-        return parse_report(answer, pair, creator) if isinstance(answer, dict) else None
+        if not isinstance(answer, dict):
+            return None
+        return parse_report(answer, pair, creator, on_curve)
 
     async def mint_accounts(self, mints: list) -> dict:
         """mint -> parsed on-chain mint info, up to 100 coins per call."""

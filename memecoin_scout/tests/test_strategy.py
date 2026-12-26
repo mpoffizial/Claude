@@ -23,7 +23,7 @@ HOUR = 3600
 # -- names and themes -------------------------------------------------------------
 
 def test_names_are_recognised_in_any_spelling():
-    assert words("The Official MooDeng 🦛 Coin") == ["moo", "deng"]
+    assert words("The Official MooDeng 🦛 Coin") == ("moo", "deng")
     assert {"moo", "deng", "moodeng"} <= name_keys("MooDeng", "$MOO")
     assert name_keys("Pokémon") == name_keys("POKEMON")
     assert spelling("moodeng", "Baby Moo Deng") == "moo deng"
@@ -50,6 +50,12 @@ def test_wave_by_many_creators_is_found():
     assert [(wave.label, wave.launches) for wave in waves] == [("moo deng", 8)]
     assert waves[0].matches("Baby Moo Deng", "") and waves[0].matches("x", "MOODENG")
     assert not waves[0].matches("Moo Cow", "MOO")
+
+
+def test_headlines_and_short_names_as_topics():
+    headline = Topic("Clint Eastwood dies at 96", "Bluesky", 0.3, 0.0)
+    assert headline.matches("Clint Eastwood", "CLINT") and not headline.is_name
+    assert not headline.matches("Clint", "CLINT") and not headline.matches("Eastwood Dog", "")
 
 
 def test_spam_by_one_creator_is_no_wave():
@@ -115,7 +121,7 @@ def test_clean_coin_passes():
     ("freeze_authority", True, "einfrieren"),
     ("dangerous_extensions", ["Steuer auf jede Überweisung möglich"], "Steuer"),
     ("rugged", True, "Betrug"),
-    ("danger_flags", ["Copycat token"], "Copycat"),
+    ("danger_flags", ["RugCheck-Warnung: Copycat token"], "Copycat"),
     ("top10_pct", 60, "Top 10"),
     ("max_holder_pct", 20, "Eine Wallet"),
     ("dev_pct", 20, "Ersteller hält"),
@@ -131,6 +137,9 @@ def test_every_scam_sign_blocks_the_coin(field, value, expected):
 def test_market_signs_block_the_coin():
     config = SafetyConfig()
     assert "Niemand" in knock_outs(make_coin(sells_h1=0), config)[0]
+    # Seen live: 6,000 buys and 4,000 sells, but the same 23 wallets did all the selling
+    staged = make_coin(buyers_h1=2012, sellers_h1=23, buys_h1=6003, sells_h1=3992)
+    assert "Vorgetäuschter Handel: 2012 Käufer" in knock_outs(staged, config)[0]
     assert "Liquidität" in knock_outs(make_coin(liquidity=500), config)[0]
     assert knock_outs(make_coin(liquidity=None, dex="pumpfun"), config) == []
     fast = make_coin()

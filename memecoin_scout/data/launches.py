@@ -1,8 +1,8 @@
 """
 New coins as they are created.
 
-PumpPortal pushes every Pump.fun launch within about a second (free, no key).
-The Pump.fun list adds social links and covers for a broken stream.
+PumpPortal pushes Pump.fun launches within about a second (free, no key), but
+only about half of them. The Pump.fun list has all of them, plus social links.
 """
 
 import asyncio
@@ -123,12 +123,12 @@ class PumpPortalStream:
 
 
 class PumpFunList:
-    """Newest coins from the Pump.fun website API. Unofficial, so optional."""
+    """Newest coins from the Pump.fun website API, about 60 per minute. Unofficial."""
 
     def __init__(self, api: Api):
         self._api = api
 
-    async def newest(self, limit: int = 50) -> list:
+    async def newest(self, limit: int = 100) -> list:
         rows = await self._api.get(
             "/coins/search-unrestricted",
             {

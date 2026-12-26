@@ -18,7 +18,7 @@ import aiohttp
 
 from memecoin_scout.config import ScoutConfig
 from memecoin_scout.data.dexscreener import MAX_ADDRESSES, DexScreener
-from memecoin_scout.data.geckoterminal import GeckoTerminal, pool_to_launch
+from memecoin_scout.data.geckoterminal import MAX_POOLS, GeckoTerminal, pool_to_launch
 from memecoin_scout.data.http import Api
 from memecoin_scout.data.launches import PumpFunList, PumpPortalStream
 from memecoin_scout.data.safety_sources import SafetySources, merge_onchain
@@ -93,6 +93,7 @@ class Scout:
         self.model: Optional[learning.Model] = None
         self.proven: set = set()            # wallets with a good record
         self._searched: dict = {}           # query -> (first seen, searches done, last search)
+        self._deep_checked_at = 0.0
         self._trained_at = storage.get_meta("trained_at", 0.0)
         self._restore()
 
@@ -258,7 +259,7 @@ class Scout:
                 choices.append((1 + narrative.strength, narrative.label, narrative.matches))
         for topic in self.tracker.topics():
             first, done, _ = self._searched.get(topic.label, (now, 0, 0))
-            if done < len(SEARCH_DELAYS) and now - first >= SEARCH_DELAYS[done]:
+            if topic.is_name and done < len(SEARCH_DELAYS) and now - first >= SEARCH_DELAYS[done]:
                 choices.append((topic.weight, topic.label, topic.matches))
         if not choices:
             return
@@ -356,7 +357,7 @@ class Scout:
     def _interval(coin: Coin, now: float) -> float:
         """Seconds until the next price check: often at first, then ever less."""
         if coin.candidate_since is None:
-            return min(max(MINUTE, 0.15 * (now - coin.watched_since)), HOUR / 2)
+            return min(max(MINUTE / 2, 0.15 * (now - coin.watched_since)), HOUR / 2)
         since = now - max(coin.candidate_since, coin.alerted_at or 0)
         if since > 6 * HOUR and coin.market and (coin.market.volume_h1 or 0) < DEAD_VOLUME:
             return HOUR
@@ -395,13 +396,16 @@ class Scout:
             and coin.next_deep_check <= now < coin.evaluate_until
             and is_candidate(coin, now, self.config.candidate)
         ]
-        # New candidates first, then the busiest ones
+        # New candidates at once, repeated checks bundled: GeckoTerminal allows few requests
+        new = any(coin.snapshot_id is None for coin in due)
+        if not due or not new and now - self._deep_checked_at < MINUTE:
+            return
+        self._deep_checked_at = now
         due.sort(key=lambda c: (c.snapshot_id is not None, -(c.market.volume_h1 or 0)))
-        due = due[:10]
-        if due:
-            accounts = await self._load_batch_facts(due)
-            for coin in due:
-                await self._examine(coin, accounts.get(coin.mint))
+        due = due[:MAX_POOLS]
+        accounts = await self._load_batch_facts(due)
+        for coin in due:
+            await self._examine(coin, accounts.get(coin.mint))
 
     async def _load_batch_facts(self, coins: list) -> dict:
         """Unique traders go straight into the market data, mint accounts are returned."""
@@ -413,7 +417,7 @@ class Scout:
     async def _examine(self, coin: Coin, account: Optional[dict]) -> None:
         first_time = coin.snapshot_id is None
         await self._load_safety(coin, account, SAFETY_MAX_AGE)
-        if first_time and coin.pair:
+        if first_time and coin.pair and not knock_outs(coin, self.config.safety):
             wallets = await self.gecko.buyers(coin.pair)
             if wallets is not None:
                 coin.proven_wallets = len(self.proven.intersection(wallets))
@@ -441,7 +445,9 @@ class Scout:
         now = self.clock.now()
         known = coin.safety is not None and coin.safety.rugcheck_ok
         if not known or now - coin.safety_ts > max_age:
-            report = await self.safety.report(coin.mint, coin.pair, coin.creator)
+            report = await self.safety.report(
+                coin.mint, coin.pair, coin.creator, coin.market.on_curve
+            )
             if report:
                 coin.safety, coin.safety_ts = report, now
         coin.safety = merge_onchain(coin.safety or SafetyData(), account)

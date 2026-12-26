@@ -3,6 +3,8 @@
 import asyncio
 import os
 
+import pytest
+
 from memecoin_scout import main
 from memecoin_scout.config import ScoutConfig, load_env_file
 from memecoin_scout.models import Coin, Market, ScoreCard
@@ -154,6 +156,16 @@ def test_replay_of_a_winner():
 
 
 # -- settings ---------------------------------------------------------------------
+
+def test_options_work_before_and_after_the_command():
+    for line in ("--data x report", "report --data x"):
+        arguments = main.parse_arguments(line.split())
+        assert (arguments.command, arguments.data, arguments.no_dashboard) == ("report", "x", False)
+    assert main.parse_arguments([]).command == "run"
+    assert main.parse_arguments(["check", MINT]).address == MINT
+    with pytest.raises(SystemExit):
+        main.parse_arguments(["check"])
+
 
 def test_env_file(tmp_path, monkeypatch):
     monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
