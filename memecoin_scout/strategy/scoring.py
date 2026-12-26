@@ -192,8 +192,9 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
         parts[part] = (have + points, total + maximum)
         return points
 
-    # Demand: a crowd of small buyers beats a few big ones. In the live test this
-    # separated the risers better than anything else. The ranges are those of real
+    # Demand: a crowd of small buyers beats a few big ones. In the first half of the
+    # live test this separated the risers better than anything else, in the second half
+    # it did not. More data has to decide, see learning.py. The ranges are those of real
     # candidates; what every candidate has does not help to choose between them.
     # Bots rush into every new coin, so its crowd must be bigger to stand out.
     new = f["awakening"] is None
@@ -267,7 +268,7 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
         cons.append(f"Nur Mitläufer im Thema ({share * 100:.0f} % des Volumens)")
         penalty += 8
     if f["earlier_copies"] >= 4:
-        # No deduction: both of the biggest risers of the live test were such a restart
+        # No deduction: two of the five biggest risers of the live test were such a restart
         cons.append(
             f"Serie: schon {f['earlier_copies']:.0f} Coins mit gleichem Namen und gleichen Links"
         )

@@ -73,7 +73,7 @@ def test_reading_commands_work_on_a_copy(tmp_path):
 
 # -- report -----------------------------------------------------------------------
 
-def filled(alert_multiple: float, others: float, count: int = 40) -> str:
+def filled(alert_multiple: float, others: float, count: int = 40, kinds: tuple = ("FRÜH",)) -> str:
     storage = Storage(":memory:")
     for i in range(count):
         for name, multiple in (("good", alert_multiple), ("other", others)):
@@ -83,18 +83,21 @@ def filled(alert_multiple: float, others: float, count: int = 40) -> str:
             row = storage.add_snapshot(coin.mint, i, 50, [], {"telegram": float(name == "good")})
             storage.settle("snapshots", row, outcome)
             if name == "good":
-                storage.add_alert(coin, float(i), "FRÜH", "")
+                storage.add_alert(coin, float(i), kinds[i % len(kinds)], "")
         for row in storage.open_rows("alerts"):
             storage.settle("alerts", row["id"], Outcome(alert_multiple, 0.1, 0.0))
     return build_report(storage, ScoutConfig())
 
 
-def test_report_gives_an_honest_verdict():
-    assert "messbar besser" in filled(9.0, 1.0)
-    assert "schlechter als der Durchschnitt" in filled(1.0, 9.0)
-    assert "nicht nachweisbar" in filled(1.0, 1.0)
-    assert "noch nicht möglich" in filled(9.0, 1.0, count=5)
-    assert "noch nicht möglich" in build_report(Storage(":memory:"), ScoutConfig())
+def test_report_gives_an_honest_verdict_for_each_kind():
+    assert "FRÜH: Messbar besser" in filled(9.0, 1.0)
+    assert "FRÜH: Schlechter als der Durchschnitt" in filled(1.0, 9.0)
+    assert "FRÜH: Ein Vorteil ist bisher nicht nachweisbar" in filled(1.0, 1.0)
+    assert "FRÜH: noch nicht möglich, erst 5 von 30" in filled(9.0, 1.0, count=5)
+    assert "Noch nicht möglich" in build_report(Storage(":memory:"), ScoutConfig())
+    mixed = filled(9.0, 1.0, kinds=("FRÜH",) * 7 + ("HEBT AB",))
+    assert "FRÜH: Messbar besser" in mixed
+    assert "HEBT AB: noch nicht möglich, erst 5 von 30" in mixed
 
 
 def test_report_names_the_common_ground_of_winners():

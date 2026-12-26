@@ -84,24 +84,32 @@ def _result_row(label: str, rows: list, winner: float) -> str:
 
 
 def _verdict(alerts: list, everyone: list, winner: float) -> list:
-    if len(alerts) < MIN_FOR_VERDICT or not everyone:
-        return [
-            f"Urteil: noch nicht möglich. Aussagekräftig wird es ab etwa {MIN_FOR_VERDICT} "
-            "ausgewerteten Meldungen."
+    """One for each kind of report, because they are very different bets."""
+    lines = ["URTEIL"]
+    for kind in sorted({row["kind"] for row in alerts}):
+        won = [row["max_multiple"] >= winner for row in alerts if row["kind"] == kind]
+        if len(won) < MIN_FOR_VERDICT or not everyone:
+            lines.append(f"  {kind}: noch nicht möglich, erst {len(won)} von {MIN_FOR_VERDICT} "
+                         "Meldungen ausgewertet.")
+            continue
+        low, high = wilson(sum(won), len(won))
+        base = np.mean([row["max_multiple"] >= winner for row in everyone])
+        if low > base:
+            words = "Messbar besser als der Durchschnitt aller Kandidaten."
+        elif high < base:
+            words = "Schlechter als der Durchschnitt aller Kandidaten. Nicht nutzen!"
+        else:
+            words = "Ein Vorteil ist bisher nicht nachweisbar."
+        lines += [
+            f"  {kind}: {words}",
+            f"    Mindestens {winner:.0f}x schafften {percent(np.mean(won))}, der wahre Wert liegt "
+            f"vermutlich zwischen {percent(low)} und {percent(high)}.",
+            f"    Bei allen Kandidaten zusammen waren es {percent(base)}.",
         ]
-    wins = sum(row["max_multiple"] >= winner for row in alerts)
-    low, high = wilson(wins, len(alerts))
-    base = np.mean([row["max_multiple"] >= winner for row in everyone])
-    text = (
-        f"Trefferquote der Meldungen: {percent(wins / len(alerts))} "
-        f"(wahrer Wert vermutlich zwischen {percent(low)} und {percent(high)}), "
-        f"Durchschnitt aller Kandidaten: {percent(base)}."
-    )
-    if low > base:
-        return [text, "Urteil: Die Meldungen sind messbar besser als der Durchschnitt."]
-    if high < base:
-        return [text, "Urteil: Die Meldungen sind schlechter als der Durchschnitt. Nicht nutzen!"]
-    return [text, "Urteil: Ein Vorteil ist bisher nicht nachweisbar."]
+    if len(lines) == 1:
+        lines.append(f"  Noch nicht möglich. Das geht ab {MIN_FOR_VERDICT} ausgewerteten Meldungen "
+                     "einer Art.")
+    return lines
 
 
 def _alert_row(row: dict) -> str:
