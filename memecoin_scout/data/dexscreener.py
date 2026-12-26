@@ -7,6 +7,7 @@ from memecoin_scout.models import Market
 from memecoin_scout.utils import Clock, as_dict, as_list, clean_text, is_mint, num
 
 MAX_ADDRESSES = 30
+WRAPPED_SOL = "So11111111111111111111111111111111111111112"
 
 
 def parse_pair(row: dict, now: float) -> Optional[Market]:
@@ -17,6 +18,7 @@ def parse_pair(row: dict, now: float) -> Optional[Market]:
         return None
     txns, volume = as_dict(row.get("txns")), as_dict(row.get("volume"))
     change, info = as_dict(row.get("priceChange")), as_dict(row.get("info"))
+    quote = as_dict(row.get("quoteToken"))
     m5, h1 = as_dict(txns.get("m5")), as_dict(txns.get("h1"))
     created_ms = num(row.get("pairCreatedAt"))
     socials = {
@@ -30,6 +32,7 @@ def parse_pair(row: dict, now: float) -> Optional[Market]:
         dex=str(row.get("dexId") or ""),
         ts=now,
         price=price,
+        price_sol=num(row.get("priceNative")) if quote.get("address") == WRAPPED_SOL else None,
         mcap=num(row.get("marketCap"), num(row.get("fdv"))),
         liquidity=num(as_dict(row.get("liquidity")).get("usd")),
         # A window without trades is left out of the answer, which means zero

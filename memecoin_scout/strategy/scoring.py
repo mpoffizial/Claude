@@ -47,6 +47,7 @@ FEATURES = {
     "theme_share": "Anteil am Volumen des Themas",
     "meta_heat": "Thema gewinnt gerade",
     "copies": "Coins mit gleichem Namen",
+    "earlier_copies": "Vorgänger mit gleichem Namen und Links",
     "creator_launches": "frühere Coins des Erstellers",
     "creator_wins": "Gewinner des Erstellers",
     "proven_wallets": "Gewinner-Wallets unter den Haltern",
@@ -66,6 +67,7 @@ def build_features(
     theme_share: Optional[float] = None,
     meta_heat: float = 0.0,
     copies: int = 0,
+    earlier_copies: int = 0,
     creator_launches: Optional[int] = None,
     creator_wins: Optional[int] = None,
 ) -> dict:
@@ -130,6 +132,7 @@ def build_features(
         "theme_share": theme_share,
         "meta_heat": meta_heat,
         "copies": float(copies),
+        "earlier_copies": float(earlier_copies),
         "creator_launches": creator_launches,
         "creator_wins": creator_wins,
         "proven_wallets": coin.proven_wallets,
@@ -144,13 +147,17 @@ def is_candidate(coin: Coin, now: float, config: CandidateConfig) -> bool:
         return False
     if not config.min_mcap_usd <= m.mcap <= config.max_mcap_usd:
         return False
-    if (m.volume_h1 or 0) < config.min_volume_h1_usd or (m.buys_h1 or 0) < config.min_buys_h1:
+    age = coin.age(now)
+    # Nobody can expect the same volume after one minute as after five
+    so_far = 1.0 if age is None else min(1.0, max(age, 60) / 300)
+    if (m.volume_h1 or 0) < config.min_volume_h1_usd * so_far:
+        return False
+    if (m.buys_h1 or 0) < config.min_buys_h1:
         return False
     if (m.buys_m5 or 0) + (m.sells_m5 or 0) < config.min_trades_m5:
         return False
     if (m.change_h1 or 0) < config.max_drop_h1_pct:
         return False
-    age = coin.age(now)
     if age is not None and age > config.awakening_min_age_hours * 3600:
         awakening = build_features(coin, now)["awakening"] or 0
         return awakening >= config.awakening_factor
@@ -159,6 +166,12 @@ def is_candidate(coin: Coin, now: float, config: CandidateConfig) -> bool:
 
 NEUTRAL = 0.35      # an unknown value counts as a below-average one, not as zero
 TINY_BUYS = 35      # dollars per buyer; so little is spent by bot farms, not by people
+
+
+def _tiny_buys(f: dict) -> bool:
+    """Suspicious, except in the first minutes when a coin costs next to nothing."""
+    young = f["age_min"] is not None and f["age_min"] < 10
+    return f["usd_per_buyer"] is not None and f["usd_per_buyer"] < TINY_BUYS and not young
 
 
 def score_coin(f: dict, narrative: Optional[Narrative] = None,
@@ -178,7 +191,9 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
 
     # Demand: many small buyers beat a few big ones. The ranges are those of real
     # candidates; what every candidate has does not help to choose between them.
-    add("Nachfrage", 16, log_ramp(f["buyers_per_min"], 5, 100))
+    # Bots rush into every new coin, so its crowd must be bigger to stand out.
+    crowd = (10, 250) if f["awakening"] is None else (5, 100)
+    add("Nachfrage", 16, log_ramp(f["buyers_per_min"], *crowd))
     add("Nachfrage", 6, ramp(f["buyer_seller_ratio"], 1.0, 2.0))
     if f["awakening"] is not None:
         tempo = ramp(f["awakening"], 3, 12)
@@ -187,8 +202,7 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
     else:
         tempo = ramp(f["change_m5"], 0, 100)
     add("Nachfrage", 6, tempo)
-    tiny = f["usd_per_buyer"] is not None and f["usd_per_buyer"] < TINY_BUYS
-    add("Nachfrage", 4, 0.0 if tiny else log_ramp(f["usd_per_buyer"], 800, 120))
+    add("Nachfrage", 4, 0.0 if _tiny_buys(f) else log_ramp(f["usd_per_buyer"], 800, 120))
     add("Nachfrage", 4, ramp(f["trades_per_trader"], 5, 1.8))
 
     # Distribution: concentrated coins are the ones that get dumped
@@ -248,7 +262,12 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
     elif share is not None and share < 0.1:
         cons.append(f"Nur Mitläufer im Thema ({share * 100:.0f} % des Volumens)")
         penalty += 8
-    if copies >= 5 and not narrative and not topic:
+    if f["earlier_copies"] >= 4:
+        cons.append(
+            f"Serie: schon {f['earlier_copies']:.0f} Coins mit gleichem Namen und gleichen Links"
+        )
+        penalty += 6
+    elif copies >= 5 and not narrative and not topic:
         cons.append(f"{copies} weitere Coins mit gleichem Namen")
         penalty += 4
     if f["meta_heat"] >= 0.5:
@@ -272,7 +291,7 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
         penalty += 6
     if f["usd_per_buyer"] is not None and f["usd_per_buyer"] >= 1000:
         cons.append(f"Wenige große Käufer (${f['usd_per_buyer']:.0f} je Käufer)")
-    elif f["usd_per_buyer"] is not None and f["usd_per_buyer"] < TINY_BUYS:
+    elif _tiny_buys(f):
         cons.append(f"Nur ${f['usd_per_buyer']:.0f} je Käufer, Verdacht auf Bot-Farm")
         penalty += 10
 

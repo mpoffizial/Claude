@@ -45,7 +45,7 @@ class SourceConfig:
     geckoterminal_rpm: float = 5        # measured; the documentation promises more
     pumpfun_rpm: float = 20
     rugcheck_rpm: float = 25
-    solana_rpc_rpm: float = 60
+    solana_rpc_rpm: float = 120         # official limit: 240
     trends_rpm: float = 20
 
     google_trends_regions: tuple = ("US", "GB", "CA", "AU", "IN", "DE")
@@ -68,7 +68,7 @@ class CandidateConfig:
 
     min_mcap_usd: float = 8_000
     max_mcap_usd: float = 3_000_000     # above this it is no longer early
-    min_volume_h1_usd: float = 5_000
+    min_volume_h1_usd: float = 5_000    # proportionally less in the first five minutes
     min_buys_h1: int = 40
     min_trades_m5: int = 5              # must still be trading right now
     max_drop_h1_pct: float = -50        # already crashing
@@ -89,12 +89,11 @@ class SafetyConfig:
     max_twin_wallets: int = 4           # more big holders with equal balances are one person
     min_dex_liquidity_usd: float = 3_000
     min_lp_locked_pct: float = 50
-    min_graduation_seconds: float = 120  # faster means one buyer bought the whole curve
+    min_graduation_seconds: float = 60  # faster means one buyer bought the whole curve
     min_seller_share: float = 0.12      # fewer sellers per buyer means staged trading
     max_trades_per_trader: float = 8    # more trades per wallet and hour are made by bots
     min_holders_per_buyer: float = 0.25  # fewer means that nearly all buyers sold right away
     max_holders_per_buy: float = 2      # more means that most holders got the coin as a gift
-    max_earlier_copies: int = 3         # equal name and links: one person tries again and again
 
 
 @dataclass
@@ -119,10 +118,10 @@ class LearningConfig:
 
 @dataclass
 class AlertConfig:
-    max_per_day: int = 12               # only about this many, the best of all coins of a day
+    max_per_day: int = 24               # only about this many, the best of all coins of a day
     min_score: float = 45               # never fewer points than this
     min_score_at_start: float = 55      # while there are too few coins to compare with
-    max_per_hour: int = 4
+    raise_per_alert: float = 2          # points more for every alert of the last hour
     min_data_share: float = 0.6         # share of the score that rests on real data
     theme_cooldown_hours: float = 3     # one alert per theme, unless a much bigger coin appears
     milestones: tuple = (2, 5, 10, 25, 50, 100)

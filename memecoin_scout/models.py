@@ -43,6 +43,7 @@ class Market:
     dex: str
     ts: float
     price: float
+    price_sol: Optional[float] = None   # only if the coin is traded against SOL
     mcap: Optional[float] = None
     liquidity: Optional[float] = None
     volume_m5: Optional[float] = None
@@ -69,6 +70,17 @@ class Market:
     def on_curve(self) -> bool:
         """Still on the launchpad's bonding curve, so there is no pool to drain yet."""
         return is_curve(self.dex)
+
+    def move_to(self, price_sol: float) -> None:
+        """Correct everything that depends on the price once a newer one is known."""
+        factor = price_sol / self.price_sol
+        self.price, self.price_sol = self.price * factor, price_sol
+        if self.mcap is not None:
+            self.mcap *= factor
+        if self.change_m5 is not None:
+            self.change_m5 = (100 + self.change_m5) * factor - 100
+        if self.change_h1 is not None:
+            self.change_h1 = (100 + self.change_h1) * factor - 100
 
     @property
     def trades_per_trader(self) -> Optional[float]:
@@ -141,6 +153,7 @@ class Coin:
 
     watched_since: float = 0.0          # start of this observation, not of the coin
     next_check: float = 0.0             # next market lookup
+    live_checked: float = 0.0           # last look at its bonding curve on the chain
     market: Optional[Market] = None
     peak_mcap: float = 0.0
 

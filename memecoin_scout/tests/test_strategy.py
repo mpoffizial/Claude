@@ -181,8 +181,6 @@ def test_market_signs_block_the_coin():
     fast = make_coin()
     fast.migrated_at = fast.created_at + 15
     assert "Börse gekauft" in knock_outs(fast, config)[0]
-    assert knock_outs(make_coin(), config, earlier_copies=1) == []
-    assert "Serie: schon 26 Coins" in knock_outs(make_coin(), config, earlier_copies=26)[0]
     assert knock_outs(make_coin(safety=SafetyData()), config) == ["Sicherheitsprüfung nicht möglich"]
 
 
@@ -194,6 +192,8 @@ def test_traction_filter():
     for weak in ({"mcap": 3000}, {"mcap": 9e6}, {"mcap": None}, {"volume_h1": 100},
                  {"buys_h1": 5}, {"buys_m5": 0, "sells_m5": 0}, {"change_h1": -80}):
         assert not is_candidate(make_coin(**weak), now, config), weak
+    assert is_candidate(make_coin(age_minutes=1, volume_h1=1100), now, config)
+    assert not is_candidate(make_coin(age_minutes=4, volume_h1=1100), now, config)
     # Old coins must trade clearly more than on a normal day
     old = 30 * 24 * 60
     assert not is_candidate(make_coin(old, volume_h24=600_000), now, config)
@@ -210,6 +210,11 @@ def test_score_rewards_broad_demand_and_leadership():
     assert any("Bots" in text for text in bots.concerns)
     farm = score(make_coin(volume_h1=4000))
     assert farm.score < good.score - 10 and any("Bot-Farm" in text for text in farm.concerns)
+    # In the first minutes a coin costs next to nothing, so small amounts are normal
+    fresh = score(make_coin(age_minutes=2, volume_h1=4000))
+    assert not any("Bot-Farm" in text for text in fresh.concerns)
+    copy = score(make_coin(), earlier_copies=26)
+    assert copy.score < good.score and any("Serie: schon 26" in text for text in copy.concerns)
 
     topic = Topic("moo deng", "KnowYourMeme", 1.0, 0.0)
     leader = score(make_coin(), topic=topic, theme_share=0.7, copies=8)

@@ -1,0 +1,92 @@
+"""Decisions of the scout itself, with the sources replaced by fixed answers."""
+
+import asyncio
+
+from memecoin_scout.config import ScoutConfig
+from memecoin_scout.models import Coin, Market, ScoreCard
+from memecoin_scout.scout import Scout
+from memecoin_scout.storage import DAY, Storage
+from memecoin_scout.utils import Clock
+
+
+def make_scout(**answers) -> Scout:
+    scout = Scout(ScoutConfig(), None, Storage(":memory:"), Clock(), lambda text: None)
+    scout.sol_usd = 60.0
+
+    async def markets(mints):
+        return {mint: answers["market"] for mint in mints}
+
+    async def curve_prices(addresses):
+        return {address: answers["chain"][address] for address in addresses}
+
+    scout.dex.markets, scout.chain.curve_prices = markets, curve_prices
+    return scout
+
+
+def make_market(price_sol=1e-7) -> Market:
+    """At 1e-7 SOL per coin all coins together are worth 6,000 dollars."""
+    return Market(
+        "m", "p", "pumpfun", 0.0, price_sol * 60, price_sol=price_sol, mcap=price_sol * 60e9,
+        volume_m5=9000, volume_h1=9000, volume_h24=9000, buys_m5=90, sells_m5=40,
+        buys_h1=90, sells_h1=40, change_m5=100.0, change_h1=100.0,
+    )
+
+
+def test_a_new_coin_is_noticed_on_the_chain_before_dexscreener_shows_the_price():
+    scout = make_scout(chain={"p": 4e-7, "q": 1e-7}, market=make_market())
+    now = scout.clock.now()
+    coins = [Coin(mint, "Moo", "MOO", "x", now, created_at=now - 60, pair=pair, next_check=now + 30)
+             for mint, pair in (("m", "p"), ("quiet", "q"))]
+    scout.coins = {coin.mint: coin for coin in coins}
+    asyncio.run(scout.watch_new_coins())
+    assert coins[0].candidate_since and round(coins[0].market.mcap) == 24_000
+    assert round(coins[0].market.change_h1) == 700      # 100 % up, and four times that since
+    assert coins[1].market is None and coins[1].live_checked
+
+
+def test_a_coin_that_has_collapsed_meanwhile_is_not_examined():
+    for chain_price, alive in ((5e-8, False), (5e-7, True)):
+        scout = make_scout(chain={"p": chain_price})
+        coin = Coin("m", "Moo", "MOO", "x", 0.0, created_at=scout.clock.now() - 60)
+        coin.market = make_market(2e-7)         # DexScreener says 12,000 dollars
+        examined = []
+
+        async def nothing(coins):
+            return {}
+
+        async def examine(coin, account):
+            examined.append(coin)
+
+        scout._load_batch_facts, scout._examine = nothing, examine
+        asyncio.run(scout._examine_all([coin]))
+        assert examined == [coin] * alive
+        assert round(coin.market.mcap) == (30_000 if alive else 3_000)
+
+
+def test_only_the_best_coins_of_the_day_are_reported():
+    storage, now = Storage(":memory:"), 100 * DAY
+    scout = Scout(ScoutConfig(), None, storage, Clock())
+
+    def examine(hours_ago: float, count: int, points: float) -> None:
+        for number in range(count):
+            row = storage.add_snapshot(f"{points}-{number}", now - hours_ago * 3600, points, [], {})
+            storage.raise_best_score(row, points + number / 100)
+
+    examine(0.5, 30, 40)
+    assert scout.threshold(now) == 55       # too few coins to compare with
+    examine(1.5, 30, 70)
+    assert scout.threshold(now) == 70.28    # two hours: only the two best
+    for hour in range(2, 24):
+        examine(hour + 0.5, 5, 45)
+    assert scout.threshold(now) == 70.06    # a full day: the best 24
+
+
+def test_every_alert_raises_the_bar_for_the_next_hour():
+    scout, now = make_scout(), 100 * DAY
+    coin = Coin("m", "Moo", "MOO", "x", now)
+    coin.market, coin.card = make_market(), ScoreCard(58, 58, {}, [], [], 1.0)
+    assert scout._worth_an_alert(coin, now)
+    for minutes in (50, 40):
+        scout.storage.add_alert(coin, now - minutes * 60, "FRÜH", "")
+    assert not scout._worth_an_alert(coin, now)             # 55 points are no longer enough
+    assert scout._worth_an_alert(coin, now + 15 * 60)       # the first one is an hour ago

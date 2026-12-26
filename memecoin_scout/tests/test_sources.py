@@ -1,11 +1,14 @@
 """Parsers for the external sources and the HTTP layer."""
 
 import asyncio
+import base64
 
 import aiohttp
 from aiohttp import web
 
-from memecoin_scout.data import dexscreener, geckoterminal, launches, safety_sources, trends
+from memecoin_scout.data import (
+    chain, dexscreener, geckoterminal, launches, safety_sources, trends,
+)
 from memecoin_scout.data.http import Api
 from memecoin_scout.utils import Clock, clean_text
 
@@ -59,6 +62,21 @@ def test_the_last_price_of_an_emptied_pool_is_worthless():
     }
     assert dexscreener.parse_pair(row, 1.0).drained
     assert not dexscreener.parse_pair({**row, "liquidity": {"usd": 8000}}, 1.0).drained
+
+
+def test_price_on_the_bonding_curve():
+    def account(coins=1_073_000_000, sol=30, sold_out=False, currency=b"", **changes):
+        raw = chain.CURVE.pack(
+            coins * 10 ** 6, sol * 10 ** 9, 1, 2, 3, sold_out, b"creator", b"", currency
+        ) + b"more"
+        return {"owner": chain.PUMP_FUN, "data": [base64.b64encode(raw).decode()], **changes}
+    assert round(chain.curve_price(account()) * 1e9, 2) == 27.96    # SOL for all at the start
+    assert chain.curve_price(account(currency=b"USDC")) is None
+    assert chain.curve_price(account(coins=0)) is None
+    assert round(chain.curve_price(account(coins=0, sol=9, sold_out=True)) * 1e9) == 410
+    for broken in ({"owner": "x"}, {"data": ["AAAA"]}, {"data": ["%"]}, {"data": []}, {"data": 5}):
+        assert chain.curve_price(account(**broken)) is None
+    assert chain.curve_price(None) is None
 
 
 def gecko_answer(dex: str) -> dict:

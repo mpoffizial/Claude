@@ -46,7 +46,8 @@ class RateLimiter:
 
     def ok(self) -> None:
         """Recover slowly, so a limit that was hit is not hit again right away."""
-        self.interval = max(self.base_interval, self.interval * 0.98)
+        self.interval *= 0.5 ** (self.interval / 300)       # half of it in about five minutes
+        self.interval = max(self.base_interval, self.interval)
 
 
 class Api:

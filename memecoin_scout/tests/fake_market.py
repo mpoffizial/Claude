@@ -4,6 +4,7 @@ format, on one local web server. Runs on the same (accelerated) clock.
 """
 
 import asyncio
+import base64
 import json
 import math
 import random
@@ -12,10 +13,13 @@ from xml.sax.saxutils import escape
 
 from aiohttp import web
 
+from memecoin_scout.data.chain import CURVE, PUMP_FUN
 from memecoin_scout.utils import Clock
 
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 SUPPLY = 1_000_000_000
+SOL_USD = 60
+DEX_DELAY = 40      # seconds by which DexScreener is behind the chain
 SOL = "So11111111111111111111111111111111111111112"
 
 
@@ -156,7 +160,8 @@ class FakeMarket:
     # -- DexScreener ---------------------------------------------------------
 
     def _pair(self, coin: FakeCoin) -> dict:
-        now, cap = self.clock.now(), coin.cap(self.clock.now())
+        now = self.clock.now() - DEX_DELAY
+        cap = coin.cap(now)
         txns, volume, change = {}, {}, {}
         for label, minutes in (("m5", 5), ("h1", 60), ("h6", 360), ("h24", 1440)):
             buys, sells, usd = coin.window(now, minutes)
@@ -168,7 +173,8 @@ class FakeMarket:
             "chainId": "solana", "dexId": coin.dex, "pairAddress": coin.pair,
             "baseToken": {"address": coin.mint, "name": coin.name, "symbol": coin.symbol},
             "quoteToken": {"address": SOL, "symbol": "SOL"},
-            "priceUsd": f"{cap / SUPPLY:.12f}", "txns": txns, "volume": volume,
+            "priceUsd": f"{cap / SUPPLY:.12f}", "priceNative": f"{cap / SUPPLY / SOL_USD:.15f}",
+            "txns": txns, "volume": volume,
             "priceChange": change, "fdv": round(cap), "marketCap": round(cap),
             "pairCreatedAt": int(coin.created * 1000),
         }
@@ -264,16 +270,23 @@ class FakeMarket:
             "markets": [{"lp": {"lpLockedPct": 100}}],
         })
 
+    def _curve(self, coin: FakeCoin) -> dict:
+        sol = coin.cap(self.clock.now()) / SOL_USD      # as much as all coins are worth
+        raw = CURVE.pack(SUPPLY * 10 ** 6, int(sol * 10 ** 9), 0, 0, 0, False, b"x", b"", b"")
+        return {"owner": PUMP_FUN, "data": [base64.b64encode(raw).decode(), "base64"]}
+
     async def rpc(self, request):
         body = await request.json()
         assert body["method"] == "getMultipleAccounts" and len(body["params"][0]) <= 100
         accounts = []
-        if body["params"][1]["encoding"] == "base64":       # wallets of the biggest holders
+        if body["params"][1]["encoding"] == "base64":
+            curves = {coin.pair: coin for coin in self._alive() if coin.dex == "pumpfun"}
             farmers = {w for coin in self.coins.values() if coin.farm for w in coin.holders}
             accounts = [
-                {"lamports": 10_000_000 if wallet in farmers else hash(wallet) % 10 ** 10,
+                self._curve(curves[address]) if address in curves else
+                {"lamports": 10_000_000 if address in farmers else hash(address) % 10 ** 10,
                  "owner": "11111111111111111111111111111111", "data": ["", "base64"]}
-                for wallet in body["params"][0]
+                for address in body["params"][0]
             ]
             return web.json_response({"jsonrpc": "2.0", "id": 1, "result": {"value": accounts}})
         for mint in body["params"][0]:

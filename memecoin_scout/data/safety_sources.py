@@ -9,9 +9,10 @@ third party: can someone print coins, freeze wallets or block selling?
 from collections import Counter
 from typing import Optional
 
+from memecoin_scout.data.chain import Chain
 from memecoin_scout.data.http import Api
 from memecoin_scout.models import SafetyData
-from memecoin_scout.utils import as_dict, as_list, clean_text, is_mint, num
+from memecoin_scout.utils import as_dict, as_list, clean_text, num
 
 NOT_A_PERSON = {"AMM", "LOCKER", "BURN", "LAUNCHPAD"}   # RugCheck account types
 
@@ -137,9 +138,9 @@ def judge_wallets(data: SafetyData, accounts: list) -> None:
 
 
 class SafetySources:
-    def __init__(self, rugcheck: Api, rpc: Api):
+    def __init__(self, rugcheck: Api, chain: Chain):
         self._rugcheck = rugcheck
-        self._rpc = rpc
+        self._chain = chain
 
     async def report(self, mint: str, pair: str, creator: str,
                      on_curve: bool) -> Optional[SafetyData]:
@@ -147,33 +148,10 @@ class SafetySources:
         if not isinstance(answer, dict):
             return None
         data = parse_report(answer, pair, creator, on_curve)
-        judge_wallets(data, await self._accounts(
-            data.top_wallets, {"encoding": "base64", "dataSlice": {"offset": 0, "length": 0}}
+        judge_wallets(data, await self._chain.accounts(
+            data.top_wallets, encoding="base64", dataSlice={"offset": 0, "length": 0}
         ))
         return data
-
-    async def mint_accounts(self, mints: list) -> dict:
-        """mint -> parsed on-chain mint info, up to 100 coins per call."""
-        mints = [mint for mint in mints if is_mint(mint)][:100]
-        result = {}
-        for mint, account in zip(mints, await self._accounts(mints, {"encoding": "jsonParsed"})):
-            data = as_dict(as_dict(account).get("data"))
-            parsed = as_dict(data.get("parsed"))
-            if parsed.get("type") == "mint":
-                result[mint] = as_dict(parsed.get("info"))
-        return result
-
-    async def _accounts(self, addresses: list, options: dict) -> list:
-        """Account data in the same order, None for unknown ones. Empty after an error."""
-        if not addresses:
-            return []
-        answer = await self._rpc.post("", {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "getMultipleAccounts",
-            "params": [addresses, options],
-        })
-        return as_list(as_dict(as_dict(answer).get("result")).get("value"))
 
 
 def merge_onchain(data: SafetyData, info: Optional[dict]) -> SafetyData:

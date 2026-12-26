@@ -68,7 +68,7 @@ def build_market(clock: Clock) -> tuple:
         )),
         "emptied": market.add(FakeCoin(     # the creator takes the money out of the pool
             "Turbo Toad", "TURBO", minute(60), dex="pumpswap",
-            caps=[(0, 20_000), (30, 60_000), (300, 90_000)], trades=[(0, 300, 14, 7, 120)],
+            caps=[(0, 20_000), (30, 60_000), (300, 90_000)], trades=[(0, 300, 60, 30, 120)],
             top10=15, emptied=50,
         )),
         "sleeper": market.add(FakeCoin(     # 20 days old, wakes up when the meme goes viral

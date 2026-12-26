@@ -13,7 +13,9 @@ Der Bot **sucht und meldet nur**. Er kauft nichts und braucht weder Wallet noch 
 
 1. [Python](https://www.python.org/downloads/) 3.10 oder neuer installieren
    (unter Windows beim Installieren „Add Python to PATH“ ankreuzen).
-2. Terminal im Projektordner öffnen (dort, wo auch der Ordner `memecoin_scout` liegt):
+2. Projekt herunterladen: auf der GitHub-Seite **Code → Download ZIP**, dann entpacken.
+3. Terminal im entpackten Ordner öffnen (dort, wo auch der Ordner `memecoin_scout` liegt; unter
+   Windows: `cmd` in die Adresszeile des Ordners tippen und Enter drücken) und eingeben:
 
 ```bash
 pip install -r memecoin_scout/requirements.txt
@@ -33,7 +35,7 @@ Kosten und API-Schlüssel gibt es keine, alle Datenquellen sind frei zugänglich
 | `python -m memecoin_scout report` | Wie gut waren die Meldungen wirklich? |
 | `python -m memecoin_scout check ADRESSE` | Einen einzelnen Coin prüfen |
 | `python -m memecoin_scout trends` | Was geht gerade viral? |
-| `python -m memecoin_scout winners` | Wie haben große Coins angefangen? (dauert 10 bis 20 Minuten) |
+| `python -m memecoin_scout winners` | Wie haben große Coins angefangen? (dauert 10 bis 30 Minuten) |
 
 Der Bot muss laufen, um etwas zu finden, am besten Tag und Nacht (ein alter Laptop oder ein
 kleiner Server reicht). In der ersten Stunde lernt er, welche Themen normal sind.
@@ -41,19 +43,25 @@ kleiner Server reicht). In der ersten Stunde lernt er, welche Themen normal sind
 ## Die Strategie
 
 Zehntausende Coins entstehen jeden Tag. Kein Mensch kann sie alle ansehen, ein Programm schon.
-Der Bot sucht nach vier Dingen, die große Gewinner gemeinsam hatten:
 
-**1. Das Thema geht gerade viral.** Tausende Leute beobachten TikTok, X und die Nachrichten, um
+**Schneller als die großen Seiten.** Neue Coins erscheinen erst 45 bis 60 Sekunden nach dem Start
+auf DexScreener, und die Kurse dort sind im Mittel 30 Sekunden alt (selbst gemessen). Der Bot
+erfährt von neuen Coins direkt beim Start und liest ihre Kurse live aus der Blockchain. Vor jeder
+Meldung prüft er den Kurs noch einmal, damit er keinen Coin meldet, der schon abgestürzt ist.
+
+Unter allen neuen Coins sucht er nach vier Dingen, die Gewinner gemeinsam hatten:
+
+**1. Sehr viele neue Käufer pro Minute.** Das ist das wichtigste Zeichen. Gezählt werden
+verschiedene Wallets, nicht Transaktionen, denn die lassen sich leicht fälschen.
+
+**2. Das Thema geht gerade viral.** Tausende Leute beobachten TikTok, X und die Nachrichten, um
 als Erste den passenden Coin zu starten. Diese Launches sind deshalb selbst der schnellste
 Trend-Sensor: Starten plötzlich viele *verschiedene* Leute Coins zum selben Thema, passiert
 gerade etwas. Der Bot vergleicht jedes Thema mit seiner normalen Häufigkeit und meldet
 Ausreißer als „Themenwelle“. Google Trends, Bluesky und KnowYourMeme kommen als zweite Quelle dazu.
 
-**2. Es ist der führende Coin des Themas.** Zu jedem Trend entstehen Dutzende Kopien. Punkte
+**3. Es ist der führende Coin des Themas.** Zu jedem Trend entstehen Dutzende Kopien. Punkte
 bekommt vor allem der Coin, auf den der größte Teil des Handels entfällt.
-
-**3. Viele echte Käufer statt weniger großer.** Gezählt werden verschiedene Wallets, nicht
-Transaktionen, denn die lassen sich leicht fälschen.
 
 **4. Er ist sauber verteilt.** Halten wenige Wallets das meiste, verkaufen sie auf die Käufer ab.
 
@@ -63,11 +71,25 @@ Zwei Arten von Meldungen:
 - **ERWACHT:** ein Coin, der schon Tage oder Wochen existiert und dessen Thema *jetzt* viral geht.
   Viele der größten Gewinner explodierten nicht am ersten Tag.
 
+Gemeldet werden nur die Besten: In den ersten Stunden braucht ein Coin mindestens 55 Punkte. Danach
+vergleicht der Bot ihn mit allen Coins der letzten 24 Stunden und meldet nur etwa die 24 besten am
+Tag. Mit jeder Meldung steigt die Hürde für die nächste Stunde ein wenig.
+
 ### Betrugsfilter
 
-Ein einziger Treffer reicht, und der Coin wird nie gemeldet: Ersteller kann Coins nachdrucken oder
-Wallets einfrieren, Verkaufssteuer oder Verkaufssperre, Top 10 halten über 45 %, eine Wallet über
-15 %, Liquidität abziehbar, Coin in unter zwei Minuten „an die Börse gekauft“ und weitere.
+Ein einziger Treffer reicht, und der Coin wird nicht gemeldet:
+
+- **Fallen im Coin selbst:** Ersteller kann Coins nachdrucken oder Wallets einfrieren, Steuer oder
+  Sperre beim Verkaufen, Liquidität kann abgezogen werden
+- **Zu viel in wenigen Händen:** Top 10 halten über 45 %, eine Wallet über 15 %, verbundene
+  Insider-Wallets über 30 %
+- **Vorgetäuschte Käufer:** viele große Halter mit exakt gleichem Guthaben (eine Person mit vielen
+  Wallets), viele Käufer, aber kaum Verkäufer, ständiges Hin- und Herhandeln, fast alle Käufer
+  verkaufen sofort wieder, verschenkte Coins statt echter Käufe
+- **Selbst an die Börse gekauft:** Coin war in unter einer Minute ausverkauft
+
+Auch Themenwellen werden gefälscht: Im Live-Test startete jemand denselben Coin 29-mal mit 29
+verschiedenen Wallets. Solche Serien zählt der Bot als eine Person.
 
 ### Der Bot lernt mit
 
@@ -95,7 +117,7 @@ Die Quellen wurden über Suchergebnisse ausgewertet und nicht alle im Original g
 | 82 % dieser Coins sind danach trotzdem unter 5.000 $ wert ([3](https://cabal-hunter.com/blog/pumpfun-graduation-is-not-safety)) | „An der Börse“ zählt nicht als Erfolg, gemessen wird der Kurs |
 | Im Schnitt halten abgesprochene Wallets 36,5 % eines Coins ([4](https://arxiv.org/abs/2602.13480)) | Verteilung und Insider zählen stark |
 | 42 % von 138 untersuchten Börsengängen dauerten höchstens zwei Blöcke, meist Selbstkäufe ([5](https://memefees.com/research/pump-fun-graduations-2026)) | Zu schnelle Börsengänge fallen durch |
-| Coins mit Telegram-Gruppe schafften es etwa fünfmal so oft an die Börse ([2](https://arxiv.org/html/2607.02823v3)) | Punkte für echte Kanäle |
+| Coins mit Telegram-Gruppe schafften es etwa fünfmal so oft an die Börse ([2](https://arxiv.org/html/2607.02823v3)) | Nur noch 1 Punkt, weil heute kaum ein neuer Coin eine hat |
 | Der typische Meme-Coin erreicht sein Hoch erst rund 17 Tage nach dem Start ([6](https://coincentral.com/memecoin-statistics-2026-market-cap-returns-lifespan-data-and-why-97-fail)) | Auch ältere Coins werden beobachtet |
 | Moo Deng, Peanut und Penguin brauchten 8 bis 17 Tage bis zur Explosion ([7](https://www.chaincatcher.com/en/article/2159116), [8](https://coinmarketcap.com/academy/article/meme-coin-news-meme-coin-volumes-hit-2026-high-as-penguin-meme-sparks-breakout-and-more)) | Meldungsart „ERWACHT“ |
 | Erfolgreichen Wallets nachzukaufen bringt für sich allein wenig ([9](https://arxiv.org/pdf/2610.39458), [10](https://arxiv.org/pdf/2601.08641)) | Gewinner-Wallets geben nur wenige Punkte |
@@ -116,8 +138,9 @@ Alle Grenzwerte stehen mit Erklärung in `config.py`, zum Beispiel:
 
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
-| `AlertConfig.min_score` | Mindestpunktzahl für eine Meldung | 60 |
-| `AlertConfig.max_per_day` | Ungefähre Meldungen pro Tag, die Schwelle steigt automatisch | 12 |
+| `AlertConfig.max_per_day` | Ungefähre Meldungen pro Tag, die Schwelle passt sich an | 24 |
+| `AlertConfig.min_score` | Weniger Punkte darf eine Meldung nie haben | 45 |
+| `AlertConfig.min_score_at_start` | Mindestpunktzahl, solange Vergleichswerte fehlen | 55 |
 | `CandidateConfig.min_mcap_usd` | Kleinster Marktwert, der geprüft wird | 8.000 $ |
 | `CandidateConfig.max_mcap_usd` | Darüber gilt ein Coin nicht mehr als früh | 3 Mio. $ |
 
@@ -131,7 +154,7 @@ memecoin_scout/
   scout.py         Ablauf: finden, filtern, prüfen, melden, nachmessen
   config.py        alle Einstellungen
   storage.py       Datenbank (SQLite)
-  data/            Datenquellen (PumpPortal, Pump.fun, DexScreener, GeckoTerminal, RugCheck, Trends)
+  data/            Datenquellen (PumpPortal, Pump.fun, Solana, DexScreener, GeckoTerminal, RugCheck, Trends)
   strategy/        Themenwellen, Betrugsfilter, Punkte, Erfolgsmessung, Lernen
   monitoring/      Meldungen, Anzeige, Auswertung
   tests/           Tests, darunter ein kompletter Durchlauf gegen einen simulierten Markt

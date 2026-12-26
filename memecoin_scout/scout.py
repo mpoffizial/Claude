@@ -2,6 +2,7 @@
 The scout: connects discovery, traction filter, deep check, alerts and learning.
 
   launch stream / lists / trend search
+        -> new coins: live price from the chain every five seconds
         -> market data every minute at first, then less often
         -> cheap traction filter (most coins end here)
         -> deep check: unique buyers, holders, scam filter, score
@@ -17,10 +18,11 @@ from typing import Awaitable, Callable, Iterable, Optional
 import aiohttp
 
 from memecoin_scout.config import ScoutConfig
+from memecoin_scout.data.chain import Chain
 from memecoin_scout.data.dexscreener import MAX_ADDRESSES, DexScreener
 from memecoin_scout.data.geckoterminal import MAX_POOLS, GeckoTerminal, pool_to_launch
 from memecoin_scout.data.http import Api
-from memecoin_scout.data.launches import PumpFunList, PumpPortalStream
+from memecoin_scout.data.launches import LAUNCHPAD_SUPPLY, PumpFunList, PumpPortalStream
 from memecoin_scout.data.safety_sources import SafetySources, merge_onchain
 from memecoin_scout.data.trends import TrendSources
 from memecoin_scout.models import DEAD_VOLUME, Coin, Launch, Market, SafetyData
@@ -38,6 +40,7 @@ from memecoin_scout.utils import Clock
 logger = logging.getLogger(__name__)
 
 MINUTE, HOUR = 60, 3600
+LIVE_WATCH = 10 * MINUTE        # new coins are watched on the chain itself for so long
 SAFETY_MAX_AGE = 15 * MINUTE    # RugCheck data is reloaded after this, for young coins sooner
 SAFETY_ALERT_AGE = 2 * MINUTE   # and must be this fresh before an alert
 WAVE_STRENGTH = 0.75            # themes this strong are reported on their own
@@ -74,7 +77,8 @@ class Scout:
         self.dex = DexScreener(dex, dex_lists, clock)
         self.gecko = GeckoTerminal(gecko)
         self.pumpfun = PumpFunList(pumpfun)
-        self.safety = SafetySources(rugcheck, rpc)
+        self.chain = Chain(rpc)
+        self.safety = SafetySources(rugcheck, self.chain)
         self.trends = TrendSources(google, bluesky, knowyourmeme, s.google_trends_regions)
         self.stream = PumpPortalStream(
             s.pumpportal_ws, session, clock, self.discover, self.on_migration
@@ -90,6 +94,7 @@ class Scout:
         self.ignored: dict = {}             # mint -> do not pick up again before
         self.started_at = clock.now()
         self.launches_seen = 0
+        self.sol_usd: Optional[float] = None
         self.model: Optional[learning.Model] = None
         self.proven: set = set()            # wallets with a good record
         self._searched: dict = {}           # query -> (first seen, searches done, last search)
@@ -104,11 +109,12 @@ class Scout:
             (5, self.stream.run),       # these two only return after an error
             (5, self.notifier.run),
             (2, self.refresh_markets),
-            (10, self.examine_new),
+            (5, self.watch_new_coins),
+            (5, self.examine_new),
             (60, self.examine_again),
             (10, self.update_narratives),
             (10, self.search_trends),
-            (45, self.poll_pumpfun),
+            (15, self.poll_pumpfun),
             (90, self.poll_promoted),
             (120, self.poll_trending),
             (300, self.poll_trends),
@@ -279,6 +285,38 @@ class Scout:
 
     # -- market data ---------------------------------------------------------
 
+    async def watch_new_coins(self) -> None:
+        """
+        Notice on the chain itself when people start to buy a new coin. DexScreener
+        would only be asked again after half a minute, and then answers with old prices.
+        """
+        if self.sol_usd is None:        # known as soon as DexScreener has answered once
+            return
+        now, due = self.clock.now(), []
+        for coin in self.coins.values():
+            on_curve = coin.pair and (coin.market is None or coin.market.on_curve)
+            if on_curve and coin.candidate_since is None and coin.created_at is not None:
+                age = now - coin.created_at
+                if age < LIVE_WATCH and now - coin.live_checked >= age / 20:
+                    coin.live_checked = now
+                    due.append(coin)
+        prices = await self.chain.curve_prices([coin.pair for coin in due])
+        enough = self.config.candidate.min_mcap_usd / LAUNCHPAD_SUPPLY / self.sol_usd
+        wanted = [coin for coin in due if prices.get(coin.pair, 0) >= enough]
+        for start in range(0, len(wanted), MAX_ADDRESSES):
+            await self._refresh_batch(wanted[start:start + MAX_ADDRESSES], live=True)
+
+    async def _update_prices(self, markets: Iterable[Market]) -> None:
+        """
+        DexScreener's prices are up to a minute old. A new coin can double or collapse
+        in that time, but while it is on a bonding curve, the chain has the real price.
+        """
+        markets = [m for m in markets if m.on_curve and m.price_sol and m.pair]
+        prices = await self.chain.curve_prices([m.pair for m in markets])
+        for market in markets:
+            if market.pair in prices:
+                market.move_to(prices[market.pair])
+
     async def refresh_markets(self) -> None:
         now = self.clock.now()
         due = sorted(
@@ -290,8 +328,13 @@ class Scout:
             for i in range(0, len(due), MAX_ADDRESSES)
         ))
 
-    async def _refresh_batch(self, batch: list) -> None:
+    async def _refresh_batch(self, batch: list, live: bool = False) -> None:
         markets = await self.dex.markets([coin.mint for coin in batch])
+        if markets:
+            await self._update_prices(
+                markets[coin.mint] for coin in batch
+                if (live or coin.candidate_since) and coin.mint in markets
+            )
         for coin in batch:
             if markets is None:
                 coin.next_check = self.clock.now() + 20
@@ -323,6 +366,8 @@ class Scout:
             market.buyers_h1, market.sellers_h1 = before.buyers_h1, before.sellers_h1
         if market.drained:
             market.price = market.mcap = 0.0
+        elif market.price_sol:
+            self.sol_usd = market.price / market.price_sol
         coin.market = market
         coin.peak_mcap = max(coin.peak_mcap, market.mcap or 0)
         changed = before is None
@@ -413,9 +458,16 @@ class Scout:
     async def _examine_all(self, coins: Iterable[Coin]) -> None:
         coins = sorted(coins, key=lambda coin: coin.market.volume_h1 or 0, reverse=True)
         coins = coins[:MAX_POOLS]
-        if coins:
-            accounts = await self._load_batch_facts(coins)
-            for coin in coins:
+        await self._update_prices(coin.market for coin in coins)
+        now, alive = self.clock.now(), []
+        for coin in coins:
+            if is_candidate(coin, now, self.config.candidate):
+                alive.append(coin)
+            else:       # already collapsed, DexScreener just does not know it yet
+                coin.next_deep_check = now + MINUTE
+        if alive:
+            accounts = await self._load_batch_facts(alive)
+            for coin in alive:
                 await self._examine(coin, accounts.get(coin.mint))
 
     async def _load_batch_facts(self, coins: list) -> dict:
@@ -423,7 +475,7 @@ class Scout:
         traders = await self.gecko.unique_traders([coin.pair for coin in coins if coin.pair])
         for coin in coins:
             coin.market.buyers_h1, coin.market.sellers_h1 = traders.get(coin.pair, (None, None))
-        return await self.safety.mint_accounts([coin.mint for coin in coins])
+        return await self.chain.mint_accounts([coin.mint for coin in coins])
 
     async def _examine(self, coin: Coin, account: Optional[dict]) -> None:
         first_time = coin.snapshot_id is None
@@ -445,8 +497,11 @@ class Scout:
         if self._worth_an_alert(coin, now):
             # Look at the facts once more right before the alert
             await self._load_safety(coin, account, SAFETY_ALERT_AGE)
+            await self._update_prices([coin.market])
             self.evaluate(coin)
-            if self._worth_an_alert(coin, self.clock.now()):
+            now = self.clock.now()
+            alive = is_candidate(coin, now, self.config.candidate)
+            if alive and self._worth_an_alert(coin, now):
                 self._alert(coin)
         if not coin.blocks:
             self.storage.raise_best_score(coin.snapshot_id, coin.card.score)
@@ -481,6 +536,7 @@ class Scout:
             coin, now, narrative, topic, share,
             meta_heat=self.tracker.meta_heat(coin.name, coin.symbol),
             copies=self.tracker.copies(coin.mint, coin.name),
+            earlier_copies=self.tracker.earlier_copies(coin.mint, coin.name),
             creator_launches=launches, creator_wins=wins,
         )
         coin.card = score_coin(features, narrative, topic)
@@ -489,9 +545,7 @@ class Scout:
             coin.card.score = float(
                 learning.combine(coin.card.points, self.model.ranks([features])[0])
             )
-        coin.blocks = knock_outs(
-            coin, self.config.safety, self.tracker.earlier_copies(coin.mint, coin.name)
-        )
+        coin.blocks = knock_outs(coin, self.config.safety)
         return features
 
     async def check(self, mint: str) -> Optional[Coin]:
@@ -500,6 +554,7 @@ class Scout:
         market = (await self.dex.markets([mint]) or {}).get(mint)
         if coin is None or market is None:
             return None
+        await self._update_prices([market])
         self._update_facts(coin, market, self.clock.now())
         theme = self.tracker.theme(coin.name, coin.symbol)
         if theme:       # is it the leading coin? That needs its rivals.
@@ -527,11 +582,11 @@ class Scout:
         limits = self.config.alerts
         if coin.blocks or coin.card.data_share < limits.min_data_share:
             return False
-        if coin.card.score < self.threshold(now):
-            return False
         today = self.storage.alerts(now - DAY)
-        last_hour = [row for row in today if row["ts"] > now - HOUR]
-        if len(today) >= 2 * limits.max_per_day or len(last_hour) >= limits.max_per_hour:
+        last_hour = sum(row["ts"] > now - HOUR for row in today)
+        if len(today) >= 2 * limits.max_per_day:
+            return False
+        if coin.card.score < self.threshold(now) + limits.raise_per_alert * last_hour:
             return False
         theme = self.tracker.theme(coin.name, coin.symbol)
         if theme and now - theme.alerted_at < limits.theme_cooldown_hours * HOUR:
