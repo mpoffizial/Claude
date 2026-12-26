@@ -283,6 +283,8 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
         text = f"{f['buyers_h1']:.0f} verschiedene Käufer in {minutes:.0f} min"
         strong = (f["buyers_per_min"] or 0) >= 20
         (pros if strong else cons).append(text)
+    else:
+        cons.append("Zahl der Käufer nicht abrufbar, der Handel kann vorgetäuscht sein")
     ratio = f["buyer_seller_ratio"]
     if ratio is not None and ratio >= 1.4:
         pros.append(f"{ratio:.1f} Käufer je Verkäufer")

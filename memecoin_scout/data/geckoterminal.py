@@ -90,13 +90,12 @@ class GeckoTerminal:
             {"include": "base_token", "sort": "h24_volume_usd_desc", "page": page},
         ))
 
-    async def unique_traders(self, pools: list) -> dict:
+    async def unique_traders(self, pools: list, patience: float) -> dict:
         """pool address -> (unique buyers, unique sellers) of the last hour."""
         if not pools:
             return {}
-        # Finding a coin early matters more than knowing everything about it
         answer = await self._api.get(
-            f"{NETWORK}/pools/multi/{','.join(pools[:MAX_POOLS])}", patience=15
+            f"{NETWORK}/pools/multi/{','.join(pools[:MAX_POOLS])}", patience=patience
         )
         return {
             pool["pool"]: (pool["buyers_h1"], pool["sellers_h1"]) for pool in parse_pools(answer)

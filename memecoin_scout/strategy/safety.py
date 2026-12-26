@@ -8,6 +8,9 @@ from typing import Iterator, Optional
 from memecoin_scout.config import SafetyConfig
 from memecoin_scout.models import Coin, Market
 
+# Knock-out reasons that can only be seen in the number of different buyers and sellers
+CROWD_SIGNS = ("Vorgetäuschter Handel", "Die meisten verkaufen sofort wieder")
+
 
 def knock_outs(coin: Coin, config: SafetyConfig) -> list:
     """Reasons why this coin must not be alerted. Empty list means passed."""
@@ -42,6 +45,9 @@ def knock_outs(coin: Coin, config: SafetyConfig) -> list:
         reasons += _staged_trading(market, config)
         if data.holders is not None:
             reasons += _strange_holders(data.holders, market, coin.age(market.ts), config)
+        if market.buyers_h1 is None:
+            # Missing numbers are no all-clear: what the last ones have shown still counts
+            reasons += [reason for reason in coin.blocks if reason.startswith(CROWD_SIGNS)]
         if market.on_curve:
             if data.top10_pct is not None and data.top10_pct < config.min_top10_pct:
                 reasons.append(f"Alles schon verkauft (Top 10 halten {data.top10_pct:.1f} %)")

@@ -168,6 +168,12 @@ def test_market_signs_block_the_coin():
     assert "Vorgetäuschter Handel: 2012 Käufer" in knock_outs(staged, config)[0]
     washed = make_coin(buyers_h1=130, sellers_h1=110, buys_h1=900, sells_h1=700)
     assert "12 Trades je Wallet" in knock_outs(washed, config)[0]
+    # Seen live: the numbers were missing once, the coin was reported and lost 99 percent
+    washed.blocks = knock_outs(washed, config) + ["Top 10 halten 60 %"]
+    for buyers, still_blocked in ((None, True), (None, True), (900, False), (None, False)):
+        washed.market.buyers_h1 = buyers
+        washed.blocks = knock_outs(washed, config)
+        assert ["12 Trades je Wallet" in reason for reason in washed.blocks] == [True] * still_blocked
     # Seen live: 606 buyers and 48 holders, or 466 holders after 173 buys
     fresh = make_coin(age_minutes=5, dex="pumpfun", buyers_h1=606, sellers_h1=600, buys_h1=610)
     fresh.safety.holders = 48
@@ -262,6 +268,7 @@ def test_missing_data_is_neither_good_nor_bad():
     card = score_coin(build_features(blind, 1e9))
     assert card.data_share < 0.8 < full.data_share
     assert 0 < card.score < full.score
+    assert ["nicht abrufbar" in " ".join(c.concerns) for c in (full, card)] == [False, True]
 
 
 # -- outcomes ---------------------------------------------------------------------

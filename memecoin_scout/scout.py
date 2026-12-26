@@ -509,6 +509,8 @@ class Scout:
     async def _examine_all(self, coins: Iterable[Coin]) -> None:
         coins = sorted(coins, key=lambda coin: coin.market.volume_h1 or 0, reverse=True)
         coins = coins[:MAX_POOLS]
+        for coin in coins:      # the other task must not take the same coin meanwhile
+            coin.next_deep_check = self.clock.now() + 2 * MINUTE
         await self._update_prices(coin.market for coin in coins)
         now, alive = self.clock.now(), []
         for coin in coins:
@@ -523,10 +525,15 @@ class Scout:
 
     async def _load_batch_facts(self, coins: list) -> dict:
         """Unique traders go straight into the market data, mint accounts are returned."""
-        traders = await self.gecko.unique_traders([coin.pair for coin in coins if coin.pair])
+        # Finding a coin early matters more than knowing everything about it
+        await self._load_traders(coins, patience=15)
+        return await self.chain.mint_accounts([coin.mint for coin in coins])
+
+    async def _load_traders(self, coins: list, patience: float) -> None:
+        pools = [coin.pair for coin in coins if coin.pair]
+        traders = await self.gecko.unique_traders(pools, patience)
         for coin in coins:
             coin.market.buyers_h1, coin.market.sellers_h1 = traders.get(coin.pair, (None, None))
-        return await self.chain.mint_accounts([coin.mint for coin in coins])
 
     async def _examine(self, coin: Coin, account: Optional[dict]) -> None:
         first_time = coin.snapshot_id is None
@@ -551,6 +558,8 @@ class Scout:
         if self._worth_an_alert(coin, now):
             # Look at the facts once more right before the alert
             await self._load_safety(coin, account, SAFETY_FRESH)
+            if coin.market.buyers_h1 is None:       # faked trading could not be seen without them
+                await self._load_traders([coin], patience=30)
             await self._update_prices([coin.market])
             self.evaluate(coin)
             now = self.clock.now()

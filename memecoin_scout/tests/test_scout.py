@@ -20,7 +20,11 @@ def make_scout(**answers) -> Scout:
     async def prices(places):
         return {mint: answers["chain"][pair] for mint, pair in places.items()}
 
+    async def traders(pools, patience):
+        return {pool: answers["traders"] for pool in pools if "traders" in answers}
+
     scout.dex.markets, scout.chain.prices = markets, prices
+    scout.gecko.unique_traders = traders
     return scout
 
 
@@ -258,6 +262,51 @@ def test_a_coin_that_takes_off_is_reported_without_many_points():
     scout.storage.add_snapshot("m", now, 36, [], {"mcap": 10_000.0})
     reborn = Scout(ScoutConfig(), None, scout.storage, scout.clock, print)
     assert reborn.coins["m"].first_mcap == 10_000
+
+
+def test_missing_buyer_numbers_are_fetched_before_a_report():
+    """Seen live: 15 trades per wallet, but the numbers were missing and so nobody noticed."""
+    for answer, reported in (
+        (dict(traders=(80, 40)), True), (dict(traders=(8, 6)), False), ({}, True),
+    ):
+        messages, scout = [], make_scout(chain={"p": 5e-7}, **answer)
+        scout.notifier.send = messages.append
+        now = scout.clock.now()
+        coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 1800, candidate_since=now,
+                    pair="p", snapshot_id=1, first_mcap=10_000)
+        coin.market, coin.safety, coin.safety_ts = make_market(5e-7), SafetyData(rugcheck_ok=True), now
+        scout.config.alerts.take_off_min_score = scout.config.alerts.min_data_share = 0
+        asyncio.run(scout._examine(coin, {"mintAuthority": None}))
+        assert bool(coin.alerted_at) == bool(messages) == reported
+        assert any("16 Trades je Wallet" in reason for reason in coin.blocks) != reported
+        if reported:
+            assert ("nicht abrufbar" in messages[0]) == (not answer)
+
+
+def test_a_coin_is_never_examined_twice_at_the_same_time():
+    """Seen live: 65 points, but the report said 52, because a second check knew less."""
+    scout, examined = make_scout(chain={"p": 2e-7}), []
+    now = scout.clock.now()
+    coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 60, candidate_since=now, pair="p",
+                evaluate_until=now + 999)
+    coin.market, scout.coins = make_market(2e-7), {"m": coin}
+
+    async def examine(coin, account):
+        examined.append(coin)
+        coin.snapshot_id = 1            # from here on it counts as a repeated check
+        await asyncio.sleep(0.02)
+
+    async def nothing(coins):
+        return {}
+
+    async def both():
+        first = asyncio.create_task(scout.examine_new())
+        await asyncio.sleep(0.01)
+        await asyncio.gather(first, scout.examine_again(), scout.examine_new())
+
+    scout._examine, scout._load_batch_facts = examine, nothing
+    asyncio.run(both())
+    assert examined == [coin]
 
 
 def test_only_the_rise_after_the_first_passed_check_counts():
