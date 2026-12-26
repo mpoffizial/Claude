@@ -10,6 +10,7 @@ The scout: connects discovery, traction filter, deep check, alerts and learning.
 """
 
 import asyncio
+import json
 import logging
 import math
 from dataclasses import asdict
@@ -45,6 +46,7 @@ SAFETY_FRESH = 1 * MINUTE       # RugCheck data must be this new for young coins
 SAFETY_MAX_AGE = 15 * MINUTE    # and this new for all others
 WAVE_STRENGTH = 0.75            # themes this strong are reported on their own
 SEARCH_DELAYS = (0, 1 * HOUR, 3 * HOUR, 6 * HOUR)
+TAKE_OFF = "HEBT AB"
 # Fields a later source may add if the first one did not know them
 FILL_IN = ("name", "symbol", "created_at", "creator", "dev_pct",
            "twitter", "telegram", "website", "pair")
@@ -153,6 +155,7 @@ class Scout:
             coin = self.coins.get(row["mint"]) or self.storage.load_coin(row["mint"])
             if coin:
                 coin.candidate_since, coin.snapshot_id = row["ts"], row["id"]
+                coin.first_mcap = json.loads(row["features"]).get("mcap")
                 coin.evaluate_until = row["ts"] + self.config.candidate.max_watch_hours * HOUR
                 self.coins[coin.mint] = coin
         for row in reversed(self.storage.alerts(now - self.config.outcome.follow_days * DAY)):
@@ -386,6 +389,8 @@ class Scout:
             elif coin.candidate_since is None and is_candidate(coin, now, self.config.candidate):
                 coin.candidate_since = now
                 coin.evaluate_until = now + self.config.candidate.max_watch_hours * HOUR
+            elif not coin.took_off and not coin.blocks and self._takes_off(coin, now):
+                coin.took_off, coin.next_deep_check = True, 0.0
         if coin.candidate_since is None and self._give_up(coin, now):
             return
         coin.next_check = now + self._interval(coin, now)
@@ -471,12 +476,16 @@ class Scout:
     # -- deep check ----------------------------------------------------------
 
     async def examine_new(self) -> None:
-        """First check, as soon as a coin shows demand. Here every minute counts."""
-        await self._examine_all(coin for coin in self._due() if coin.snapshot_id is None)
+        """First check, as soon as a coin shows demand or takes off. Here every minute counts."""
+        await self._examine_all(coin for coin in self._due() if self._urgent(coin))
 
     async def examine_again(self) -> None:
         """Repeated checks are bundled, because GeckoTerminal allows few requests."""
-        await self._examine_all(coin for coin in self._due() if coin.snapshot_id is not None)
+        await self._examine_all(coin for coin in self._due() if not self._urgent(coin))
+
+    @staticmethod
+    def _urgent(coin: Coin) -> bool:
+        return coin.snapshot_id is None or (coin.took_off and coin.next_deep_check == 0)
 
     def _due(self) -> list:
         now = self.clock.now()
@@ -524,6 +533,7 @@ class Scout:
             coin.snapshot_id = self.storage.add_snapshot(
                 coin.mint, now, coin.card.points, coin.blocks, features
             )
+            coin.first_mcap = coin.market.mcap
             coin.candidate_since = now      # measure closely from here on
             coin.next_check = min(coin.next_check, now + MINUTE)
         alive = True
@@ -615,12 +625,20 @@ class Scout:
         return bar + limits.raise_per_alert * len(self.storage.alerts(now - HOUR))
 
     def _worth_an_alert(self, coin: Coin, now: float) -> bool:
-        limits = self.config.alerts
+        limits, alerts = self.config.alerts, self.storage.alerts(now - DAY)
         if coin.blocks or coin.card.data_share < limits.min_data_share:
             return False
-        if len(self.storage.alerts(now - DAY)) >= 2 * limits.max_per_day:
+        take_offs = [row["ts"] for row in alerts if row["kind"] == TAKE_OFF]
+        if self._takes_off(coin, now):
+            # The points are made for the first minutes. After that the rise says more.
+            if (
+                coin.card.score < limits.take_off_min_score
+                or sum(ts > now - HOUR for ts in take_offs) >= limits.max_take_offs_per_hour
+            ):
+                return False
+        elif len(alerts) - len(take_offs) >= 2 * limits.max_per_day:
             return False
-        if coin.card.score < self.threshold(now):
+        elif coin.card.score < self.threshold(now):
             return False
         theme = self.tracker.theme(coin.name, coin.symbol)
         if theme and now - theme.alerted_at < limits.theme_cooldown_hours * HOUR:
@@ -628,10 +646,28 @@ class Scout:
             return (coin.market.volume_h1 or 0) >= 2 * theme.alerted_volume
         return True
 
+    def _takes_off(self, coin: Coin, now: float) -> bool:
+        """
+        Most new coins collapse within minutes. In the live test those that multiplied
+        after their first check, and were still clean, mostly went on to double again.
+        """
+        value, (enough, too_late) = coin.market.mcap or 0, self.config.alerts.take_off
+        return bool(
+            coin.first_mcap and enough <= value / coin.first_mcap <= too_late
+            and value >= 0.8 * coin.peak_mcap       # not on its way down already
+            and not self._old(coin, now)
+        )
+
+    def _old(self, coin: Coin, now: float) -> bool:
+        return (coin.age(now) or 0) > self.config.candidate.awakening_min_age_hours * HOUR
+
     def _alert(self, coin: Coin) -> None:
         now = self.clock.now()
-        old = (coin.age(now) or 0) > self.config.candidate.awakening_min_age_hours * HOUR
-        kind = "ERWACHT" if old else "FRÜH"
+        kind = "ERWACHT" if self._old(coin, now) else "FRÜH"
+        if self._takes_off(coin, now):
+            kind = TAKE_OFF
+            rise = coin.market.mcap / coin.first_mcap
+            coin.card.reasons.insert(0, f"Kurs seit der ersten Prüfung: {rise:.1f}x")
         theme = self.tracker.theme(coin.name, coin.symbol)
         if theme:
             theme.alerted_at, theme.alerted_volume = now, coin.market.volume_h1 or 0

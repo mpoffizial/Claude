@@ -44,8 +44,10 @@ def build_report(storage: Storage, config: ScoutConfig) -> str:
         "",
         f"{'':<28}{'Anzahl':>7}{'≥2x':>7}{f'≥{winner:.0f}x':>7}{'≥10x':>7}{'−80 %':>7}{'Regel*':>9}",
     ]
+    kinds = sorted({row["kind"] for row in settled})
     for label, rows in (
         ("Gemeldet", settled),
+        *((f"  davon {kind}", [row for row in settled if row["kind"] == kind]) for kind in kinds),
         ("Alle geprüften Kandidaten", passed),
         ("Vom Betrugsfilter gestoppt", blocked),
     ):
@@ -106,7 +108,7 @@ def _alert_row(row: dict) -> str:
     when = time.strftime("%d.%m. %H:%M", time.localtime(row["ts"]))
     name = clean_text(row["name"], 24)
     return (
-        f"  {when}  {name:<24}  höchstens {row['peak_multiple']:.1f}x, "
+        f"  {when}  {row['kind']:<8} {name:<24}  höchstens {row['peak_multiple']:.1f}x, "
         f"zuletzt {row['last_multiple']:.2f}x"
     )
 

@@ -153,3 +153,52 @@ def test_every_alert_raises_the_bar_for_the_next_hour():
         scout.storage.add_alert(coin, now - minutes * 60, "FRÜH", "")
     assert scout.threshold(now) == 57 and not scout._worth_an_alert(coin, now)
     assert scout._worth_an_alert(coin, now + 15 * 60)       # the first one is an hour ago
+
+
+def test_a_coin_that_takes_off_is_reported_without_many_points():
+    """Seen live: the two best coins had 46 and 52 points, then they rose 14x and 12x."""
+    scout, now = make_scout(), 100 * DAY
+    coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 600)
+    coin.first_mcap, coin.card = 10_000, ScoreCard(36, 36, {}, [], [], 1.0)
+    coin.candidate_since = coin.snapshot_id = 1
+    scout.storage.save_coin(coin)
+
+    def after(mcap, high=0.0):
+        coin.market, coin.peak_mcap = make_market(mcap / 60e9), max(mcap, high)
+        return scout._worth_an_alert(coin, now)
+
+    assert [after(mcap) for mcap in (10_000, 24_000, 26_000, 79_000, 81_000)] == [
+        False, False, True, True, False,        # not enough yet, twice just right, too late
+    ]
+    assert after(30_000, high=36_000) and not after(30_000, high=40_000)    # already falling
+    for change in (dict(blocks=["Betrug"]), dict(created_at=now - 2 * DAY),
+                   dict(card=ScoreCard(12, 12, {}, [], [], 1.0))):
+        before = {name: getattr(coin, name) for name in change}
+        for values, expected in ((change, False), (before, True)):
+            for name, value in values.items():
+                setattr(coin, name, value)
+            assert after(30_000) is expected
+
+    # The check follows at once, but only one time
+    scout.clock.now = lambda: now
+    coin.next_deep_check = now + 300
+    assert scout._due() == [] and not scout._urgent(coin)
+    scout.coins = {"m": coin}
+    coin.evaluate_until = now + 9000
+    scout.apply_market(coin, make_market(30_000 / 60e9))
+    assert scout._due() == [coin] and scout._urgent(coin)
+    coin.next_deep_check = now + 300
+    scout.apply_market(coin, make_market(31_000 / 60e9))
+    assert scout._due() == []
+
+    for number in range(3):
+        assert after(30_000)
+        scout._alert(coin)
+        assert scout.storage.alerts()[0]["kind"] == "HEBT AB"
+    assert coin.card.reasons[0] == "Kurs seit der ersten Prüfung: 3.0x" and not after(30_000)
+    now += 3601
+    assert after(30_000)
+
+    scout.storage.add_snapshot("m", now, 36, [], {"mcap": 10_000.0})
+    reborn = Scout(ScoutConfig(), None, scout.storage, scout.clock, print)
+    assert reborn.coins["m"].first_mcap == 10_000

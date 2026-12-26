@@ -56,6 +56,11 @@ def build_market(clock: Clock) -> tuple:
             "Sad Potato", "SAD", minute(10), caps=[(0, 5000), (20, 30_000), (60, 45_000), (180, 7000)],
             trades=[(0, 60, 4, 3.6, 90), (60, 180, 1, 2, 60)], top10=33, dev=6, socials=False,
         )),
+        "riser": market.add(FakeCoin(   # nothing special at first, but it keeps growing
+            "Quiet Otter", "OTTER", minute(11),
+            caps=[(0, 5000), (8, 12_000), (30, 15_000), (60, 60_000), (200, 200_000)],
+            trades=[(0, 300, 50, 34, 60)], top10=20, dev=1,
+        )),
         "crash": market.add(FakeCoin(   # looks great, then collapses
             "Skibidi <b>Owl</b> [red]", "OWL", minute(12),
             caps=[(0, 5000), (20, 35_000), (45, 70_000), (60, 14_000), (300, 9000)],
@@ -163,6 +168,14 @@ def test_finds_the_winner_early(result):
     assert result["snapshots"][winner.mint]["max_multiple"] >= 5
 
 
+def test_reports_a_coin_that_takes_off_later(result):
+    alert = result["alerts"][result["cast"]["riser"].mint]
+    assert alert["kind"] == "HEBT AB" and alert["score"] < 50
+    assert 19_000 < alert["mcap"] < 30_000 and alert["peak_multiple"] > 5
+    text = next(text for text in result["console"] if "HEBT AB: Quiet Otter" in text)
+    assert "Kurs seit der ersten Prüfung: 2." in text
+
+
 def test_finds_the_old_coin_that_wakes_up(result):
     alert = result["alerts"][result["cast"]["sleeper"].mint]
     assert alert["kind"] == "ERWACHT"
@@ -170,8 +183,8 @@ def test_finds_the_old_coin_that_wakes_up(result):
 
 
 def test_never_alerts_scams_duds_or_followers(result):
-    allowed = {result["cast"][name].mint for name in ("winner", "sleeper", "crash", "emptied")}
-    assert set(result["alerts"]) <= allowed
+    allowed = ("winner", "riser", "sleeper", "crash", "emptied")
+    assert set(result["alerts"]) <= {result["cast"][name].mint for name in allowed}
     snapshots, cast = result["snapshots"], result["cast"]
     assert any("Top 10" in reason for reason in snapshots[cast["rug"].mint]["blocks"])
     assert any("einfrieren" in reason for reason in snapshots[cast["honeypot"].mint]["blocks"])

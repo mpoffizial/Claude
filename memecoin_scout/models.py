@@ -167,6 +167,8 @@ class Coin:
     evaluate_until: float = 0.0         # prolonged whenever the coin is found again
     next_deep_check: float = 0.0
     snapshot_id: Optional[int] = None
+    first_mcap: Optional[float] = None  # market cap at the first check
+    took_off: bool = False              # it has multiplied since then
     safety: Optional[SafetyData] = None
     safety_ts: float = 0.0
     blocks: list = field(default_factory=list)      # knock-out reasons

@@ -18,7 +18,7 @@ from memecoin_scout.utils import Clock, fmt_age, fmt_usd
 
 HOUR, DAY = 3600, 86400
 BIG = 1_000_000                     # dollars market cap a coin must have reached
-MIN_LIQUIDITY = 0.001               # share of the market cap that must be in the pool
+MIN_LIQUIDITY = 0.003               # share of the market cap that must be in the pool
 MARKS = (1, 6, 24, 72)              # hours after the start
 HOURLY_CANDLES = 1000               # the first 41 days in detail, after that daily
 
@@ -94,7 +94,7 @@ async def study(gecko: GeckoTerminal, clock: Clock, pages: int, progress: Callab
 def _is_memecoin(pool: dict, now: float) -> bool:
     """
     Coins from launchpads have a supply of one billion. Others are not comparable.
-    Seen live: "worth" 3.6 billion dollars with 0.3 million in the pool. Real coins
+    Seen live: "worth" 3.6 billion dollars with 4 million in the pool. Real coins
     have a hundredth of their value or more in there.
     """
     if not (pool["mint"] and pool["created_at"] and pool["price"] and pool["fdv"]):

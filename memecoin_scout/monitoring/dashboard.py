@@ -85,10 +85,10 @@ def _narratives(scout, now: float) -> Table:
 
 
 def _alerts(scout) -> Table:
-    table = _table("Letzte Meldungen", "Zeit", "Coin", ">Punkte", ">Jetzt", ">Höchstens")
+    table = _table("Letzte Meldungen", "Zeit", "Art", "Coin", ">Punkte", ">Jetzt", ">Höchstens")
     for row in scout.storage.alerts()[:5]:
         table.add_row(
-            time.strftime("%d.%m. %H:%M", time.localtime(row["ts"])),
+            time.strftime("%d.%m. %H:%M", time.localtime(row["ts"])), row["kind"],
             Text(clean_text(row["name"], 30)), f"{row['score']:.0f}",
             f"{row['last_multiple']:.1f}x", f"{row['peak_multiple']:.1f}x",
         )
