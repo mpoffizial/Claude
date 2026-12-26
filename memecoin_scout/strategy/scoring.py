@@ -210,11 +210,14 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
     add("Community", 1, f["boosted"])
 
     wallets = f["proven_wallets"]
-    add("Historie", 6, None if wallets is None else ramp(wallets, 0, 3))
+    add("Historie", 3, None if wallets is None else ramp(wallets, 0, 3))
     wins = f["creator_wins"]
     add("Historie", 4, None if wins is None else float(wins >= 1))
 
-    add("Luft nach oben", 5, log_ramp(f["mcap"], 500_000, 30_000))
+    # Most coins peak within minutes after the crowd arrives, so being early is half the game
+    start = ramp(f["age_min"], 45, 5) if f["awakening"] is None else ramp(f["awakening"], 4, 12)
+    add("Luft nach oben", 4, start)
+    add("Luft nach oben", 4, log_ramp(f["mcap"], 500_000, 10_000))
 
     reasons, concerns, penalty = _explain(f, narrative, topic)
     total = max(0.0, min(100.0, sum(points for points, _ in parts.values()) - penalty))
@@ -285,7 +288,7 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
         pros.append("Ersteller hatte schon einen Gewinner-Coin")
     elif (f["creator_launches"] or 0) >= 5:
         cons.append(f"Ersteller hat schon {f['creator_launches']:.0f} Coins ohne Erfolg gestartet")
-        penalty += 6
+        penalty += 3
     if f["proven_wallets"]:
         pros.append(f"{f['proven_wallets']:.0f} Wallets aus früheren Gewinnern sind drin")
     if f["change_h1"] is not None and f["change_h1"] >= 500:

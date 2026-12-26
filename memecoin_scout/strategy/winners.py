@@ -14,7 +14,7 @@ import numpy as np
 
 from memecoin_scout.data.geckoterminal import GeckoTerminal
 from memecoin_scout.data.launches import LAUNCHPAD_SUPPLY
-from memecoin_scout.utils import fmt_age, fmt_usd
+from memecoin_scout.utils import Clock, fmt_age, fmt_usd
 
 HOUR, DAY = 3600, 86400
 BIG = 1_000_000                     # dollars market cap a coin must have reached
@@ -49,28 +49,40 @@ def replay(name: str, start: float, hourly: list, daily: list) -> Optional[Winne
     return Winner(name, mcap_at, big[0], peak_age, peak)
 
 
-async def study(gecko: GeckoTerminal, now: float, pages: int, progress: Callable) -> list:
+async def study(gecko: GeckoTerminal, clock: Clock, pages: int, progress: Callable) -> list:
+    now = clock.now()
+
+    async def insist(method: Callable, *arguments) -> list:
+        """The free limit is easily hit. Waiting is better than losing a coin."""
+        for _ in range(10):
+            rows = await method(*arguments)
+            if rows or gecko.healthy:
+                return rows
+            await clock.sleep(20)
+        return []
+
     pools: dict = {}
     for page in range(1, pages + 1):
-        found = await gecko.top_pools(page)
+        found = await insist(gecko.top_pools, page)
         for duration in ("24h", "6h"):
-            found += await gecko.trending_pools(duration, page)
+            found += await insist(gecko.trending_pools, duration, page)
         for pool in found:
             if _is_memecoin(pool, now):
                 known = pools.get(pool["mint"])
                 if known is None or pool["created_at"] < known["created_at"]:
                     pools[pool["mint"]] = pool
-        progress(f"Suche große Coins: {len(pools)} gefunden")
+        progress(f"Suche große Coins, Seite {page} von {pages}: {len(pools)} gefunden")
 
     winners = []
     for number, pool in enumerate(pools.values(), 1):
         start = pool["created_at"]
-        hourly = await gecko.candles(
-            pool["pool"], "hour", HOURLY_CANDLES, min(now, start + HOURLY_CANDLES * HOUR)
+        hourly = await insist(
+            gecko.candles, pool["pool"], "hour", HOURLY_CANDLES,
+            min(now, start + HOURLY_CANDLES * HOUR),
         )
         daily = []
         if now - start > HOURLY_CANDLES * HOUR:
-            daily = await gecko.candles(pool["pool"], "day", 180)
+            daily = await insist(gecko.candles, pool["pool"], "day", 180)
         winner = replay(pool["name"], start, hourly, daily)
         if winner:
             winners.append(winner)

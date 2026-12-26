@@ -74,6 +74,10 @@ class GeckoTerminal:
     def __init__(self, api: Api):
         self._api = api
 
+    @property
+    def healthy(self) -> bool:
+        return self._api.failures == 0
+
     async def trending_pools(self, duration: str = "5m", page: int = 1) -> list:
         return parse_pools(await self._api.get(
             f"{NETWORK}/trending_pools",

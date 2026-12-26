@@ -101,9 +101,9 @@ def report(config: ScoutConfig) -> None:
 async def show_winners(config: ScoutConfig) -> None:
     async with make_session() as session:
         scout = Scout(config, session, Storage(":memory:"), Clock())
-        print("Das dauert wegen der Abfragelimits etwa 10 bis 20 Minuten.")
+        print("Das dauert wegen der Abfragelimits etwa 10 bis 30 Minuten.")
         found = await winners.study(
-            scout.gecko, scout.clock.now(), 5,
+            scout.gecko, scout.clock, 5,
             lambda text: print(f"\r{text:<60}", end="", flush=True),
         )
         print("\n\n" + winners.describe(found))

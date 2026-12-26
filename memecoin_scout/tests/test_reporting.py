@@ -178,6 +178,37 @@ def test_replay_of_a_winner():
     assert "Zu wenige" in winners.describe([winner])
 
 
+def test_the_look_back_loses_no_coin_when_the_limit_is_reached():
+    clock = Clock(speed=100_000)
+    start = clock.now() - 20 * DAY
+
+    class Gecko:
+        healthy, calls = True, 0
+
+        async def answer(self, rows):
+            self.calls += 1
+            self.healthy = self.calls % 3 > 0       # every third request is refused
+            return rows if self.healthy else []
+
+        async def top_pools(self, page):
+            return await self.answer([
+                dict(pool=f"p{i}", mint=f"m{i}", name=f"Coin {i}", created_at=start,
+                     price=0.002, fdv=2_000_000) for i in range(5)
+            ])
+
+        async def trending_pools(self, duration, page):
+            return await self.answer([])
+
+        async def candles(self, pool, timeframe, limit, before=None):
+            return await self.answer([
+                (start + hour * 3600, 0, 0, 0, 1e-5 * (hour + 1), 1) for hour in range(300)
+            ])
+
+    found = asyncio.run(winners.study(Gecko(), clock, 1, lambda text: None))
+    assert len(found) == 5 and found[0].hours_to_big == 100
+    assert found[0].mcap_at[1] == 10_000
+
+
 # -- settings ---------------------------------------------------------------------
 
 def test_options_work_before_and_after_the_command():
