@@ -139,9 +139,29 @@ def test_no_alert_if_the_coin_collapses_during_the_check():
     assert not coin.blocks and coin.alerted_at is None and round(coin.market.mcap) == 2_400
     assert scout.storage.best_scores(0) == ([], 0)          # nor does it raise the bar for others
 
-    scout.chain.prices = lambda places: asyncio.sleep(0, {"m": 3e-7})
-    asyncio.run(scout._examine(coin, {"mintAuthority": None}))
-    assert coin.alerted_at and round(coin.alert_price, 7) == 1.8e-5
+
+def test_an_early_report_waits_a_moment_to_see_whether_the_price_holds():
+    """Seen live: 63 points, and 13 seconds after the report it had lost 90 percent."""
+    for prices, reported in (
+        ([3.1e-7, 2.7e-7, 2.7e-7, 2.8e-7], True), ([3.1e-7, 2.4e-7, 3.5e-7, 3.5e-7], False),
+        ([0, 0, 0, 0], True),       # the chain does not answer
+    ):
+        scout = make_scout(chain={"p": 3e-7})
+        start = now = scout.clock.now()
+        scout.clock.now = lambda: now       # noqa: B023
+        coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 70, candidate_since=now, pair="p",
+                    evaluate_until=now + 999)
+        coin.market, coin.safety = make_market(2e-7), SafetyData(rugcheck_ok=True)
+        coin.safety_ts, scout.coins = now, {"m": coin}
+        scout.config.alerts.min_score_at_start = scout.config.alerts.min_data_share = 0
+        asyncio.run(scout._examine(coin, {"mintAuthority": None}))
+        for seconds, price in zip((8, 16, 24, 32), prices):
+            now, coin.next_deep_check = start + seconds, 0
+            assert coin.alerted_at is None
+            assert scout._due() == ([] if coin.proposal else [coin])    # else a new chance
+            scout.chain.prices = lambda places, p=price: asyncio.sleep(0, {"m": p} if p else {})
+            asyncio.run(scout.watch_live())
+        assert bool(coin.alerted_at) == reported and coin.proposal is None
 
 
 def test_every_alert_raises_the_bar_for_the_next_hour():

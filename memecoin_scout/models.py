@@ -176,6 +176,8 @@ class Coin:
     card: Optional[ScoreCard] = None
     proven_wallets: Optional[int] = None
 
+    proposal: Optional[tuple] = None    # (time, price): will be reported if the price holds
+
     # Set once the user was alerted
     alerted_at: Optional[float] = None
     alert_price: Optional[float] = None

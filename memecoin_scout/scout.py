@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
 
 MINUTE, HOUR = 60, 3600
 LIVE_WATCH = 10 * MINUTE        # new coins are watched on the chain itself for so long
+CONFIRM = 25                    # seconds an early report waits to see whether the price holds
+HOLDS = 0.85                    # this share of it must be left all the time
 SAFETY_FRESH = 1 * MINUTE       # RugCheck data must be this new for young coins and alerts
 SAFETY_MAX_AGE = 15 * MINUTE    # and this new for all others
 WAVE_STRENGTH = 0.75            # themes this strong are reported on their own
@@ -291,8 +293,8 @@ class Scout:
     async def watch_live(self) -> None:
         """
         Notice on the chain itself when people start to buy a new coin, and what happens
-        to a coin that was just reported. DexScreener would only be asked again after
-        half a minute, and then answers with old prices.
+        to a coin that is about to be reported or just was. DexScreener would only be asked
+        again after half a minute, and then answers with old prices.
         """
         if self.sol_usd is None:        # known as soon as DexScreener has answered once
             return
@@ -304,7 +306,11 @@ class Scout:
         for coin in due:
             coin.live_checked, price = now, prices.get(coin.mint, 0)
             coin.peak_mcap = max(coin.peak_mcap, price * self.sol_usd * LAUNCHPAD_SUPPLY)
-            if coin.alerted_at is None:
+            if coin.proposal:
+                if price and coin.market.on_chain:
+                    coin.market.move_to(price)
+                self._confirm(coin, now)
+            elif coin.alerted_at is None:
                 if price >= enough:
                     wanted.append(coin)
             elif price and coin.market.on_chain:
@@ -315,6 +321,8 @@ class Scout:
 
     @staticmethod
     def _live_check_due(coin: Coin, now: float) -> bool:
+        if coin.proposal:
+            return True
         if coin.alerted_at:
             return bool(coin.market and coin.market.on_chain) and now - coin.alerted_at < HOUR
         if coin.candidate_since or coin.created_at is None or not coin.pair:
@@ -492,7 +500,7 @@ class Scout:
         now = self.clock.now()
         return [
             coin for coin in self.coins.values()
-            if coin.candidate_since and not coin.alerted_at
+            if coin.candidate_since and not coin.alerted_at and not coin.proposal
             and coin.next_deep_check <= now < coin.evaluate_until
             and is_candidate(coin, now, self.config.candidate)
         ]
@@ -546,7 +554,10 @@ class Scout:
             now = self.clock.now()
             alive = is_candidate(coin, now, self.config.candidate)
             if alive and self._worth_an_alert(coin, now):
-                self._alert(coin)
+                if self._takes_off(coin) or self._old(coin, now) or not coin.market.on_chain:
+                    self._alert(coin)
+                else:
+                    coin.proposal = (now, coin.market.price)
         if alive and not coin.blocks:
             self.storage.raise_best_score(coin.snapshot_id, coin.card.score)
         pause = min(self.config.candidate.recheck_minutes * MINUTE, max(MINUTE / 2, age / 4))
@@ -639,11 +650,27 @@ class Scout:
         # The points are made for the first minutes. After that the rise says more.
         if coin.card.score < (limits.take_off_min_score if rises else self.threshold(now)):
             return False
+        return self._theme_is_free(coin, now)
+
+    def _theme_is_free(self, coin: Coin, now: float) -> bool:
+        """A second coin of the same theme must be clearly bigger than the first."""
         theme = self.tracker.theme(coin.name, coin.symbol)
-        if theme and now - theme.alerted_at < limits.theme_cooldown_hours * HOUR:
-            # A second coin of the same theme must be clearly bigger than the first
+        if theme and now - theme.alerted_at < self.config.alerts.theme_cooldown_hours * HOUR:
             return (coin.market.volume_h1 or 0) >= 2 * theme.alerted_volume
         return True
+
+    def _confirm(self, coin: Coin, now: float) -> None:
+        """
+        Some coins look perfect and collapse seconds later. In the live test this short
+        wait would have stopped four of fifteen early reports, all of them dead at once.
+        """
+        proposed_at, price = coin.proposal
+        if coin.market.price < HOLDS * price:
+            coin.proposal = None
+        elif now - proposed_at >= CONFIRM:
+            coin.proposal = None
+            if self._theme_is_free(coin, now):
+                self._alert(coin)
 
     def _takes_off(self, coin: Coin) -> bool:
         """
