@@ -112,6 +112,10 @@ def test_rugcheck_ignores_pools_and_finds_the_creator():
     assert data.lp_locked_pct == 0
     report["markets"][0]["pubkey"] = POOL
     assert safety_sources.parse_report(report, POOL, "").lp_locked_pct == 100
+    # Many small holders, but they got their coins from each other
+    report["token"]["supply"] = 1000
+    report["insiderNetworks"] = [{"size": 8, "currentHolding": 300}, {"currentHolding": 100}]
+    assert safety_sources.parse_report(report, POOL, "").insider_pct == 40
     # The chain is right, even if RugCheck answers from an old cache
     merged = safety_sources.merge_onchain(data, {"mintAuthority": WALLET, "freezeAuthority": None})
     assert merged.mint_authority and not merged.freeze_authority

@@ -64,7 +64,8 @@ def parse_report(report: dict, pair: str, creator: str, on_curve: bool = False) 
         data.top_wallets = [owner for share, owner, _ in people if share > 0.05]
         data.top10_pct = sum(share for share, _, _ in people[:10])
         data.max_holder_pct = people[0][0]
-        data.insider_pct = sum(share for share, _, insider in people if insider)
+        flagged = sum(share for share, _, insider in people if insider)
+        data.insider_pct = max(flagged, _linked_wallets(report))
         if creator:
             data.dev_pct = sum(share for share, owner, _ in people if owner == creator)
 
@@ -78,6 +79,19 @@ def parse_report(report: dict, pair: str, creator: str, on_curve: bool = False) 
     if pools:
         data.lp_locked_pct = max(pools)[2]
     return data
+
+
+def _linked_wallets(report: dict) -> float:
+    """
+    Percent of all coins held by wallets that passed them on to each other. That is
+    how insiders hide a big stake behind dozens of small, harmless looking holders.
+    """
+    supply = num(as_dict(report.get("token")).get("supply"), 0.0)
+    held = sum(
+        num(as_dict(network).get("currentHolding"), 0.0)
+        for network in as_list(report.get("insiderNetworks"))
+    )
+    return min(100.0, held / supply * 100) if supply else 0.0
 
 
 def dangerous_extensions(info: dict) -> list:
