@@ -10,6 +10,7 @@ from memecoin_scout.config import ScoutConfig, load_env_file
 from memecoin_scout.models import Coin, Market, ScoreCard
 from memecoin_scout.monitoring import alerts
 from memecoin_scout.monitoring.report import build_report, describe_range
+from memecoin_scout.scout import Scout
 from memecoin_scout.storage import DAY, Storage
 from memecoin_scout.strategy import winners
 from memecoin_scout.strategy.outcomes import Outcome
@@ -41,6 +42,24 @@ def test_creator_and_wallet_records():
     assert {r["wallet"]: (r["buys"], r["wins"]) for r in storage.wallet_records(1, 0)} == {
         "w1": (2, 1), "w2": (1, 1), "w3": (1, 0),
     }
+
+
+def test_only_the_best_coins_of_the_day_are_reported():
+    storage, now = Storage(":memory:"), 100 * DAY
+    scout = Scout(ScoutConfig(), None, storage, Clock())
+
+    def examine(hours_ago: float, count: int, points: float) -> None:
+        for number in range(count):
+            row = storage.add_snapshot(f"{points}-{number}", now - hours_ago * 3600, points, [], {})
+            storage.raise_best_score(row, points + number / 100)
+
+    examine(0.5, 30, 40)
+    assert scout.threshold(now) == 55       # too few coins to compare with
+    examine(1.5, 30, 70)
+    assert scout.threshold(now) == 70.29    # two hours: only the very best
+    for hour in range(2, 24):
+        examine(hour + 0.5, 5, 45)
+    assert scout.threshold(now) == 70.18    # a full day: the best twelve
 
 
 def test_coin_survives_a_round_trip_and_old_data_is_dropped():

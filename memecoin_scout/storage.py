@@ -156,12 +156,16 @@ class Storage:
             (score, snapshot_id),
         )
 
-    def best_scores(self, since: float) -> list:
-        """Best score of every coin that passed the scam filter, highest first."""
-        return [row[0] for row in self._all(
-            """SELECT best_score FROM snapshots WHERE ts >= ? AND best_score IS NOT NULL
-               ORDER BY best_score DESC""", since
-        )]
+    def best_scores(self, since: float) -> tuple:
+        """
+        Best score of every coin that passed the scam filter, highest first, and
+        the number of hours these coins come from.
+        """
+        rows = self._all(
+            """SELECT best_score, CAST(ts / 3600 AS INTEGER) FROM snapshots
+               WHERE ts >= ? AND best_score IS NOT NULL ORDER BY best_score DESC""", since
+        )
+        return [row[0] for row in rows], len({row[1] for row in rows})
 
     def open_rows(self, table: str) -> list:
         """Snapshots or alerts whose outcome has not been measured yet."""

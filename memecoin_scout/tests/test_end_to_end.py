@@ -74,7 +74,7 @@ def build_market(clock: Clock) -> tuple:
         "sleeper": market.add(FakeCoin(     # 20 days old, wakes up when the meme goes viral
             "Chill Guy", "CHILLGUY", minute(-20 * 1440), dex="pumpswap", streamed=False,
             caps=[(0, 40_000), (20 * 1440 + 40, 40_000), (20 * 1440 + 160, 400_000)],
-            trades=[(0, 20 * 1440 + 40, 0.05, 0.05, 40), (20 * 1440 + 40, 30_000, 10, 5, 150)],
+            trades=[(0, 20 * 1440 + 40, 0.05, 0.05, 40), (20 * 1440 + 40, 30_000, 25, 14, 90)],
         )),
     }
     followers = [

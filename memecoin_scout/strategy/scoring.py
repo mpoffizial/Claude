@@ -85,12 +85,17 @@ def build_features(
         before = max(m.volume_h24 - (m.volume_h1 or 0), 0) / 23
         awakening = (m.volume_h1 or 0) / max(before, 50.0)
 
+    pace = None
+    if buyers is not None and minutes is not None:
+        pace = buyers / min(max(minutes, 1), 60)
+        if m.buys_h1:       # a coin that woke up ten minutes ago did not need the whole hour
+            lately = buyers * (m.buys_m5 or 0) / m.buys_h1
+            pace = max(pace, lately / min(max(minutes, 1), 5))
+
     dev_pct = s.dev_pct if s and s.dev_pct is not None else coin.dev_pct
     return {
         "buyers_h1": buyers,
-        "buyers_per_min": (
-            None if buyers is None or minutes is None else buyers / min(max(minutes, 1), 60)
-        ),
+        "buyers_per_min": pace,
         "buyer_seller_ratio": ratio,
         "acceleration": acceleration,
         "awakening": awakening,
@@ -164,17 +169,16 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
         parts[part] = (have + points, total + maximum)
         return points
 
-    # Demand: many small buyers beat a few big ones
-    level = log_ramp(f["buyers_h1"], 30, 400)
-    pace = log_ramp(f["buyers_per_min"], 1.5, 12)
-    add("Nachfrage", 10, None if level is None else max(level, pace or 0))
+    # Demand: many small buyers beat a few big ones. The ranges are those of real
+    # candidates; what every candidate has does not help to choose between them.
+    add("Nachfrage", 16, log_ramp(f["buyers_per_min"], 5, 100))
     add("Nachfrage", 6, ramp(f["buyer_seller_ratio"], 1.0, 2.0))
     if f["awakening"] is not None:
         tempo = ramp(f["awakening"], 3, 12)
     elif f["acceleration"] is not None:
         tempo = ramp(f["acceleration"], 0.8, 2.0)
     else:
-        tempo = ramp(f["change_m5"], 0, 40)
+        tempo = ramp(f["change_m5"], 0, 100)
     add("Nachfrage", 6, tempo)
     tiny = f["usd_per_buyer"] is not None and f["usd_per_buyer"] < TINY_BUYS
     add("Nachfrage", 4, 0.0 if tiny else log_ramp(f["usd_per_buyer"], 800, 120))
@@ -182,7 +186,7 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
 
     # Distribution: concentrated coins are the ones that get dumped
     add("Verteilung", 8, ramp(f["top10_pct"], 35, 12))
-    add("Verteilung", 5, ramp(f["dev_pct"], 8, 1))
+    add("Verteilung", 3, ramp(f["dev_pct"], 8, 1))
     add("Verteilung", 3, ramp(f["max_holder_pct"], 8, 2))
     add("Verteilung", 4, ramp(f["insider_pct"], 15, 0))
 
@@ -193,8 +197,8 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
     add("Trend", 3, min(f["narrative"], f["external_trend"]))
     add("Trend", 4, f["meta_heat"])
 
-    add("Community", 4, f["telegram"])
-    add("Community", 3, f["twitter"])
+    add("Community", 1, f["telegram"])      # used to matter, but new coins hardly have one
+    add("Community", 2, f["twitter"])
     add("Community", 2, f["website"])
     add("Community", 1, f["boosted"])
 
@@ -243,7 +247,7 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
     if f["buyers_h1"] is not None:
         minutes = min(f["age_min"] or 60, 60)
         text = f"{f['buyers_h1']:.0f} verschiedene Käufer in {minutes:.0f} min"
-        strong = f["buyers_h1"] >= 100 or (f["buyers_per_min"] or 0) >= 4
+        strong = (f["buyers_per_min"] or 0) >= 20
         (pros if strong else cons).append(text)
     ratio = f["buyer_seller_ratio"]
     if ratio is not None and ratio >= 1.4:

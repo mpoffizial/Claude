@@ -493,12 +493,16 @@ class Scout:
     # -- alerts --------------------------------------------------------------
 
     def threshold(self, now: float) -> float:
-        """The fixed minimum, or more if too many coins would pass it."""
+        """
+        Report only the best. The points alone are a guess, so what counts is the
+        comparison with all other coins of the last 24 hours.
+        """
         limits = self.config.alerts
-        best = self.storage.best_scores(now - DAY)
+        best, hours = self.storage.best_scores(now - DAY)
         if len(best) < 50:
-            return limits.min_score
-        return max(limits.min_score, best[limits.max_per_day - 1])
+            return limits.min_score_at_start
+        rank = max(1, round(limits.max_per_day * min(hours, 24) / 24))
+        return max(limits.min_score, best[rank - 1])
 
     def _worth_an_alert(self, coin: Coin, now: float) -> bool:
         limits = self.config.alerts

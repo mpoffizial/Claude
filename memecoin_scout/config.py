@@ -116,8 +116,9 @@ class LearningConfig:
 
 @dataclass
 class AlertConfig:
-    min_score: float = 60
-    max_per_day: int = 12               # the threshold rises until about this many remain
+    max_per_day: int = 12               # only about this many, the best of all coins of a day
+    min_score: float = 45               # never fewer points than this
+    min_score_at_start: float = 55      # while there are too few coins to compare with
     max_per_hour: int = 4
     min_data_share: float = 0.6         # share of the score that rests on real data
     theme_cooldown_hours: float = 3     # one alert per theme, unless a much bigger coin appears
