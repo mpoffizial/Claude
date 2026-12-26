@@ -12,7 +12,7 @@ import asyncio
 import logging
 import math
 from dataclasses import asdict
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable, Iterable, Optional
 
 import aiohttp
 
@@ -93,7 +93,6 @@ class Scout:
         self.model: Optional[learning.Model] = None
         self.proven: set = set()            # wallets with a good record
         self._searched: dict = {}           # query -> (first seen, searches done, last search)
-        self._deep_checked_at = 0.0
         self._trained_at = storage.get_meta("trained_at", 0.0)
         self._restore()
 
@@ -105,7 +104,8 @@ class Scout:
             (5, self.stream.run),       # these two only return after an error
             (5, self.notifier.run),
             (2, self.refresh_markets),
-            (20, self.deep_checks),
+            (10, self.examine_new),
+            (60, self.examine_again),
             (10, self.update_narratives),
             (10, self.search_trends),
             (45, self.poll_pumpfun),
@@ -385,24 +385,30 @@ class Scout:
 
     # -- deep check ----------------------------------------------------------
 
-    async def deep_checks(self) -> None:
+    async def examine_new(self) -> None:
+        """First check, as soon as a coin shows demand. Here every minute counts."""
+        await self._examine_all(coin for coin in self._due() if coin.snapshot_id is None)
+
+    async def examine_again(self) -> None:
+        """Repeated checks are bundled, because GeckoTerminal allows few requests."""
+        await self._examine_all(coin for coin in self._due() if coin.snapshot_id is not None)
+
+    def _due(self) -> list:
         now = self.clock.now()
-        due = [
+        return [
             coin for coin in self.coins.values()
             if coin.candidate_since and not coin.alerted_at
             and coin.next_deep_check <= now < coin.evaluate_until
             and is_candidate(coin, now, self.config.candidate)
         ]
-        # New candidates at once, repeated checks bundled: GeckoTerminal allows few requests
-        new = any(coin.snapshot_id is None for coin in due)
-        if not due or not new and now - self._deep_checked_at < MINUTE:
-            return
-        self._deep_checked_at = now
-        due.sort(key=lambda c: (c.snapshot_id is not None, -(c.market.volume_h1 or 0)))
-        due = due[:MAX_POOLS]
-        accounts = await self._load_batch_facts(due)
-        for coin in due:
-            await self._examine(coin, accounts.get(coin.mint))
+
+    async def _examine_all(self, coins: Iterable[Coin]) -> None:
+        coins = sorted(coins, key=lambda coin: coin.market.volume_h1 or 0, reverse=True)
+        coins = coins[:MAX_POOLS]
+        if coins:
+            accounts = await self._load_batch_facts(coins)
+            for coin in coins:
+                await self._examine(coin, accounts.get(coin.mint))
 
     async def _load_batch_facts(self, coins: list) -> dict:
         """Unique traders go straight into the market data, mint accounts are returned."""
