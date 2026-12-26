@@ -175,6 +175,28 @@ def test_every_alert_raises_the_bar_for_the_next_hour():
     assert scout._worth_an_alert(coin, now + 15 * 60)       # the first one is an hour ago
 
 
+def test_a_coin_that_slips_back_during_the_check_gets_another_one_at_once():
+    """Seen live: 2.6x, then 2.47x during the check, and 3.2x a minute later."""
+    scout = make_scout()
+    now = scout.clock.now()
+    coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 1800, candidate_since=now, pair="p",
+                evaluate_until=now + 999, next_deep_check=now + 999, snapshot_id=1)
+    coin.first_mcap, coin.safety, coin.safety_ts = 10_000, SafetyData(rugcheck_ok=True), now
+    coin.card, scout.coins = ScoreCard(0, 0, {}, [], [], 1.0), {"m": coin}
+    limits = scout.config.alerts
+    limits.take_off_min_score = limits.min_data_share = 0
+
+    async def facts(coins):
+        return {"m": {"mintAuthority": None}}
+    scout._load_batch_facts = facts
+    for seen, checked, reported in ((26_000, 24_700, False), (32_000, 31_000, True)):
+        scout.apply_market(coin, make_market(seen / 60e9))
+        assert scout._due() == [coin] and scout._urgent(coin)
+        scout.chain.prices = lambda places, p=checked: asyncio.sleep(0, {"m": p / 60e9})
+        asyncio.run(scout.examine_new())
+        assert bool(coin.alerted_at) == reported and scout._due() == []
+
+
 def test_a_coin_that_takes_off_is_reported_without_many_points():
     """Seen live: the two best coins had 46 and 52 points, then they rose 14x and 12x."""
     scout, now = make_scout(), 100 * DAY

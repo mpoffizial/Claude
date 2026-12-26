@@ -560,6 +560,8 @@ class Scout:
                     coin.proposal = (now, coin.market.price)
         if alive and not coin.blocks:
             self.storage.raise_best_score(coin.snapshot_id, coin.card.score)
+        # If it slipped back during the check, the next rise is looked at at once again
+        coin.took_off = coin.took_off and self._takes_off(coin)
         pause = min(self.config.candidate.recheck_minutes * MINUTE, max(MINUTE / 2, age / 4))
         coin.next_deep_check = self.clock.now() + pause
 
