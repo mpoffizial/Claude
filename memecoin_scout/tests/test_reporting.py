@@ -174,7 +174,8 @@ def test_the_look_back_loses_no_coin_when_the_limit_is_reached():
         async def top_pools(self, page):
             return await self.answer([
                 dict(pool=f"p{i}", mint=f"m{i}", name=f"Coin {i}", created_at=start,
-                     price=0.002, fdv=2_000_000) for i in range(5)
+                     price=0.002, fdv=2_000_000, liquidity=liquidity)
+                for i, liquidity in enumerate([50_000] * 5 + [150, None])    # the last are fakes
             ])
 
         async def trending_pools(self, duration, page):
