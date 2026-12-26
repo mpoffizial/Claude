@@ -5,6 +5,7 @@ format, on one local web server. Runs on the same (accelerated) clock.
 
 import asyncio
 import base64
+import hashlib
 import json
 import math
 import random
@@ -13,14 +14,14 @@ from xml.sax.saxutils import escape
 
 from aiohttp import web
 
-from memecoin_scout.data.chain import CURVE, PUMP_FUN
-from memecoin_scout.utils import Clock
+from memecoin_scout.data.chain import CURVE, POOL, PUMP_FUN, PUMP_SWAP, SOL
+from memecoin_scout.utils import Clock, base58
 
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+SOL_BYTES = bytes.fromhex("069b8857feab8184fb687f634618c035dac439dc1aeb3b5598a0f00000000001")
 SUPPLY = 1_000_000_000
 SOL_USD = 60
 DEX_DELAY = 40      # seconds by which DexScreener is behind the chain
-SOL = "So11111111111111111111111111111111111111112"
 
 
 def address(rng: random.Random, suffix: str = "") -> str:
@@ -287,24 +288,41 @@ class FakeMarket:
             "markets": [{"lp": {"lpLockedPct": 100}}],
         })
 
-    def _curve(self, coin: FakeCoin) -> dict:
-        sol = coin.cap(self.clock.now()) / SOL_USD      # as much as all coins are worth
-        raw = CURVE.pack(SUPPLY * 10 ** 6, int(sol * 10 ** 9), 0, 0, 0, False, b"x", b"", b"")
-        return {"owner": PUMP_FUN, "data": [base64.b64encode(raw).decode(), "base64"]}
+    def _chain(self) -> dict:
+        """address -> (program, raw data) of the curves and of the pools with their reserves"""
+        now, accounts = self.clock.now(), {}
+        for coin in self._alive():
+            sol = int(coin.cap(now) / SOL_USD * 10 ** 9)        # as much as all coins are worth
+            if coin.dex == "pumpfun":
+                curve = CURVE.pack(SUPPLY * 10 ** 6, sol, 0, 0, 0, False, b"x", b"", b"")
+                accounts[coin.pair] = PUMP_FUN, curve
+                continue
+            # A fifth of all coins is in the pool, and a tenth of its SOL only exists on paper
+            coins, sol, on_paper = SUPPLY * 10 ** 6 // 5, sol // 5, sol // 50
+            if now >= coin.created + coin.emptied * 60:
+                coins, sol, on_paper = 7, 9_000_000, 0
+            vaults = [hashlib.sha256(f"{kind} {coin.pair}".encode()).digest() for kind in "ab"]
+            accounts[coin.pair] = PUMP_SWAP, POOL.pack(
+                SOL_BYTES, *vaults, on_paper.to_bytes(16, "little", signed=True)
+            )
+            for vault, amount in zip(vaults, (coins, sol - on_paper)):
+                accounts[base58(vault)] = "Token", bytes(64) + amount.to_bytes(8, "little")
+        return accounts
 
     async def rpc(self, request):
         body = await request.json()
         assert body["method"] == "getMultipleAccounts" and len(body["params"][0]) <= 100
-        accounts = []
-        if body["params"][1]["encoding"] == "base64":
-            curves = {coin.pair: coin for coin in self._alive() if coin.dex == "pumpfun"}
+        accounts, options = [], body["params"][1]
+        if options["encoding"] == "base64":
+            chain, part = self._chain(), options["dataSlice"]
             farmers = {w for coin in self.coins.values() if coin.farm for w in coin.holders}
-            accounts = [
-                self._curve(curves[address]) if address in curves else
-                {"lamports": 10_000_000 if address in farmers else hash(address) % 10 ** 10,
-                 "owner": "11111111111111111111111111111111", "data": ["", "base64"]}
-                for address in body["params"][0]
-            ]
+            for address in body["params"][0]:
+                program, raw = chain.get(address, ("11111111111111111111111111111111", b""))
+                raw = raw[part["offset"]:part["offset"] + part["length"]]
+                accounts.append({
+                    "lamports": 10_000_000 if address in farmers else hash(address) % 10 ** 10,
+                    "owner": program, "data": [base64.b64encode(raw).decode(), "base64"],
+                })
             return web.json_response({"jsonrpc": "2.0", "id": 1, "result": {"value": accounts}})
         for mint in body["params"][0]:
             coin = self.coins.get(mint)

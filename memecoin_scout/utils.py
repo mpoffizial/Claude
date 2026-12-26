@@ -7,7 +7,8 @@ import time
 import unicodedata
 from typing import Any, Optional
 
-_MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
+_BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+_MINT_RE = re.compile(rf"^[{_BASE58}]{{32,44}}$")
 
 
 class Clock:
@@ -30,6 +31,15 @@ class Clock:
 def is_mint(value: Any) -> bool:
     """True for something that looks like a Solana address."""
     return isinstance(value, str) and bool(_MINT_RE.match(value))
+
+
+def base58(raw: bytes) -> str:
+    """32 bytes from the chain as a readable Solana address."""
+    number, text = int.from_bytes(raw, "big"), ""
+    while number:
+        number, digit = divmod(number, 58)
+        text = _BASE58[digit] + text
+    return "1" * (len(raw) - len(raw.lstrip(b"\0"))) + text
 
 
 def num(value: Any, default: Optional[float] = None) -> Optional[float]:

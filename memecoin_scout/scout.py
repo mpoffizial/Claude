@@ -295,7 +295,7 @@ class Scout:
             return
         now = self.clock.now()
         due = [coin for coin in self.coins.values() if self._live_check_due(coin, now)]
-        prices = await self.chain.curve_prices([coin.pair for coin in due])
+        prices = await self.chain.prices([coin.pair for coin in due])
         enough = self.config.candidate.min_mcap_usd / LAUNCHPAD_SUPPLY / self.sol_usd
         wanted = []
         for coin in due:
@@ -303,7 +303,7 @@ class Scout:
             if coin.alerted_at is None:
                 if price >= enough:
                     wanted.append(coin)
-            elif price and coin.market.on_curve and coin.market.price_sol:
+            elif price and coin.market.on_chain:
                 coin.market.move_to(price)
                 self._follow_alert(coin)
         for start in range(0, len(wanted), MAX_ADDRESSES):
@@ -311,11 +311,11 @@ class Scout:
 
     @staticmethod
     def _live_check_due(coin: Coin, now: float) -> bool:
-        if not coin.pair or (coin.market and not coin.market.on_curve):
-            return False
         if coin.alerted_at:
-            return coin.market is not None and now - coin.alerted_at < HOUR
-        if coin.candidate_since or coin.created_at is None:
+            return bool(coin.market and coin.market.on_chain) and now - coin.alerted_at < HOUR
+        if coin.candidate_since or coin.created_at is None or not coin.pair:
+            return False
+        if coin.market and not coin.market.on_curve:
             return False
         age = now - coin.created_at
         return age < LIVE_WATCH and now - coin.live_checked >= age / 20
@@ -323,10 +323,10 @@ class Scout:
     async def _update_prices(self, markets: Iterable[Market]) -> None:
         """
         DexScreener's prices are up to a minute old. A new coin can double or collapse
-        in that time, but while it is on a bonding curve, the chain has the real price.
+        in that time, but the chain has the real price.
         """
-        markets = [m for m in markets if m.on_curve and m.price_sol and m.pair]
-        prices = await self.chain.curve_prices([m.pair for m in markets])
+        markets = [market for market in markets if market.on_chain]
+        prices = await self.chain.prices([market.pair for market in markets])
         for market in markets:
             if market.pair in prices:
                 market.move_to(prices[market.pair])

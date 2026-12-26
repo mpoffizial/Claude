@@ -10,7 +10,8 @@ from memecoin_scout.data import (
     chain, dexscreener, geckoterminal, launches, safety_sources, trends,
 )
 from memecoin_scout.data.http import Api
-from memecoin_scout.utils import Clock, clean_text
+from memecoin_scout.tests.fake_market import SOL_BYTES
+from memecoin_scout.utils import Clock, base58, clean_text
 
 MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"
 POOL = "9wFFyRfZBsuAha4YcuxcXLKwMxJR43S7fPfQLusDBzvT"
@@ -77,6 +78,42 @@ def test_price_on_the_bonding_curve():
     for broken in ({"owner": "x"}, {"data": ["AAAA"]}, {"data": ["%"]}, {"data": []}, {"data": 5}):
         assert chain.curve_price(account(**broken)) is None
     assert chain.curve_price(None) is None
+
+
+def test_price_in_a_pool_of_the_exchange():
+    """Real numbers of a coin after its crash: 3 SOL are left, 17.6 more count for the price."""
+    def account(raw, owner=chain.PUMP_SWAP):
+        return {"owner": owner, "data": [base64.b64encode(raw).decode()]}
+
+    def pool(number, currency=SOL_BYTES, on_paper=17_600_000_000):
+        reserves = (bytes([number, kind]) + bytes(30) for kind in (1, 2))
+        return account(chain.POOL.pack(
+            currency, *reserves, on_paper.to_bytes(16, "little", signed=True)
+        ) + b"more")
+
+    known = {"crashed": pool(1), "euro": pool(2, currency=b"E" * 32), "empty": pool(3, on_paper=0),
+             "wallet": account(b"", "1" * 32), "gone": None}
+    for number, coins, sol in ((1, 885_000_000, 3.0), (2, 5, 5), (3, 1, 0.01)):
+        for kind, amount in ((1, coins * 10 ** 6), (2, int(sol * 10 ** 9))):
+            address = base58(bytes([number, kind]) + bytes(30))
+            known[address] = account(int(amount).to_bytes(8, "little"), "Token")
+    asked = []
+
+    async def accounts(addresses, **options):
+        asked.append((len(addresses), options["dataSlice"]))
+        return [known.get(address) for address in addresses]
+
+    service = chain.Chain(None)
+    service.accounts = accounts
+    prices = asyncio.run(service.prices(list(known)[:5]))
+    assert list(prices) == ["crashed"] and round(prices["crashed"] * 1e9, 2) == 23.28
+    assert asked == [(5, {"offset": 0, "length": 261}), (4, {"offset": 64, "length": 8})]
+
+    async def half(addresses, **options):       # the second question fails
+        return [known[address] for address in addresses] if options["dataSlice"]["offset"] == 0 else []
+    service.accounts = half
+    assert asyncio.run(service.prices(["crashed", "gone"])) == {}
+    assert base58(SOL_BYTES) == chain.SOL and base58(bytes(32)) == "1" * 32
 
 
 def gecko_answer(dex: str) -> dict:

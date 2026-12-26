@@ -71,6 +71,11 @@ class Market:
         """Still on the launchpad's bonding curve, so there is no pool to drain yet."""
         return is_curve(self.dex)
 
+    @property
+    def on_chain(self) -> bool:
+        """The chain can be asked for the current price, without DexScreener's delay."""
+        return bool(self.pair and self.price_sol) and (self.on_curve or self.dex == "pumpswap")
+
     def move_to(self, price_sol: float) -> None:
         """Correct everything that depends on the price once a newer one is known."""
         factor = price_sol / self.price_sol

@@ -78,9 +78,9 @@ Gemeldet werden nur die Besten: In den ersten Stunden braucht ein Coin mindesten
 vergleicht der Bot ihn mit allen Coins der letzten 24 Stunden und meldet nur etwa die 24 besten am
 Tag. Mit jeder Meldung steigt die Hürde für die nächste Stunde ein wenig.
 
-Gemeldete Coins beobachtet der Bot eine Woche lang weiter. Er schreibt dir bei 2x, 5x, 10x und so
-weiter und warnt einmal, sobald der Kurs 30 % unter seinem Höchststand liegt oder die Liquidität
-abgezogen wird.
+Gemeldete Coins beobachtet der Bot eine Woche lang weiter, in der ersten Stunde sogar alle fünf
+Sekunden. Er schreibt dir bei 2x, 5x, 10x und so weiter und warnt einmal, sobald der Kurs 30 %
+unter seinem Höchststand liegt oder die Liquidität abgezogen wird.
 
 ### Betrugsfilter
 
@@ -141,7 +141,7 @@ Die Quellen wurden über Suchergebnisse ausgewertet und nicht alle im Original g
 |---|---|
 | Je nach Studie schaffen es nur 0,2 bis 2,5 % der Pump.fun-Coins an die Börse ([1](https://arxiv.org/abs/2602.14860), [2](https://arxiv.org/html/2607.02823v3), [3](https://cabal-hunter.com/blog/pumpfun-graduation-is-not-safety)) | Fast alles wird früh aussortiert |
 | 82 % dieser Coins sind danach trotzdem unter 5.000 $ wert ([3](https://cabal-hunter.com/blog/pumpfun-graduation-is-not-safety)) | „An der Börse“ zählt nicht als Erfolg, gemessen wird der Kurs |
-| Im Schnitt halten abgesprochene Wallets 36,5 % eines Coins ([4](https://arxiv.org/abs/2602.13480)) | Verteilung und Insider zählen stark |
+| Im Schnitt halten abgesprochene Wallets 36,5 % eines Coins ([4](https://arxiv.org/abs/2602.13480)) | Liegt zu viel in wenigen Händen, fällt der Coin durch |
 | 42 % von 138 untersuchten Börsengängen dauerten höchstens zwei Blöcke, meist Selbstkäufe ([5](https://memefees.com/research/pump-fun-graduations-2026)) | Zu schnelle Börsengänge fallen durch |
 | Coins mit Telegram-Gruppe schafften es etwa fünfmal so oft an die Börse ([2](https://arxiv.org/html/2607.02823v3)) | Nur noch 1 Punkt, weil heute kaum ein neuer Coin eine hat |
 | Der typische Meme-Coin erreicht sein Hoch erst rund 17 Tage nach dem Start ([6](https://coincentral.com/memecoin-statistics-2026-market-cap-returns-lifespan-data-and-why-97-fail)) | Auch ältere Coins werden beobachtet |
