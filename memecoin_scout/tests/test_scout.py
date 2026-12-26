@@ -61,7 +61,8 @@ def test_reported_coins_are_followed_on_the_chain():
     coin = Coin("m", "Moo", "MOO", "x", now, pair="p", candidate_since=now)
     coin.market, coin.alerted_at, coin.alert_price = make_market(), now, 1e-7 * 60
     scout.coins = {"m": coin}
-    for price, told in ((1.9e-7, 0), (2.1e-7, 1), (1.6e-7, 1), (1.4e-7, 2), (1e-7, 2)):
+    for price, told in ((1.9e-7, 0), (2.1e-7, 1), (1.6e-7, 1), (1.4e-7, 2), (1e-7, 2),
+                        (2e-7, 2), (1e-7, 2), (2.2e-7, 2), (1.5e-7, 3), (1e-7, 3)):
         scout.chain.prices = lambda places, p=price: asyncio.sleep(0, {"m": p})
         asyncio.run(scout.watch_live())
         assert len(messages) == told
@@ -287,26 +288,35 @@ def test_a_coin_is_never_examined_twice_at_the_same_time():
     """Seen live: 65 points, but the report said 52, because a second check knew less."""
     scout, examined = make_scout(chain={"p": 2e-7}), []
     now = scout.clock.now()
-    coin = Coin("m", "Moo", "MOO", "x", now, created_at=now - 60, candidate_since=now, pair="p",
-                evaluate_until=now + 999)
-    coin.market, scout.coins = make_market(2e-7), {"m": coin}
+    coin, other = (
+        Coin(mint, "Moo", "MOO", "x", now, created_at=now - 60, candidate_since=now, pair="p",
+             evaluate_until=now + 999, market=make_market(2e-7)) for mint in ("m", "other"))
+    other.market.volume_h1, scout.coins = 10_000, {"m": coin}       # it is examined first
 
     async def examine(coin, account):
-        examined.append(coin)
+        examined.append(coin.mint)
         coin.snapshot_id = 1            # from here on it counts as a repeated check
         await asyncio.sleep(0.02)
+        coin.next_deep_check = now + 300
 
     async def nothing(coins):
         return {}
 
-    async def both():
-        first = asyncio.create_task(scout.examine_new())
+    async def both(first, meanwhile, then):
+        first = asyncio.create_task(first())
         await asyncio.sleep(0.01)
-        await asyncio.gather(first, scout.examine_again(), scout.examine_new())
+        meanwhile()
+        await asyncio.gather(first, *(step() for step in then))
 
     scout._examine, scout._load_batch_facts = examine, nothing
-    asyncio.run(both())
-    assert examined == [coin]
+    asyncio.run(both(scout.examine_new, lambda: None, (scout.examine_again, scout.examine_new)))
+    assert examined == ["m"]
+
+    # A coin that takes off while it waits for a repeated check does not have to wait
+    scout.coins["other"], other.snapshot_id, coin.next_deep_check = other, 1, 1
+    asyncio.run(both(scout.examine_again, lambda: vars(coin).update(took_off=True, next_deep_check=0),
+                     (scout.examine_new,)))
+    assert examined == ["m", "other", "m"] and coin.examined_at < 1e12
 
 
 def test_only_the_rise_after_the_first_passed_check_counts():

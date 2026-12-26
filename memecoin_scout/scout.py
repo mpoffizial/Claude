@@ -502,15 +502,14 @@ class Scout:
         return [
             coin for coin in self.coins.values()
             if coin.candidate_since and not coin.alerted_at and not coin.proposal
-            and coin.next_deep_check <= now < coin.evaluate_until
+            and coin.examined_at <= now and coin.next_deep_check <= now < coin.evaluate_until
             and is_candidate(coin, now, self.config.candidate)
         ]
 
     async def _examine_all(self, coins: Iterable[Coin]) -> None:
         coins = sorted(coins, key=lambda coin: coin.market.volume_h1 or 0, reverse=True)
         coins = coins[:MAX_POOLS]
-        for coin in coins:      # the other task must not take the same coin meanwhile
-            coin.next_deep_check = self.clock.now() + 2 * MINUTE
+        started = self.clock.now()
         await self._update_prices(coin.market for coin in coins)
         now, alive = self.clock.now(), []
         for coin in coins:
@@ -521,7 +520,13 @@ class Scout:
         if alive:
             accounts = await self._load_batch_facts(alive)
             for coin in alive:
-                await self._examine(coin, accounts.get(coin.mint))
+                if coin.examined_at > started:      # it took off, and the other task was faster
+                    continue
+                coin.examined_at = math.inf
+                try:
+                    await self._examine(coin, accounts.get(coin.mint))
+                finally:
+                    coin.examined_at = self.clock.now()
 
     async def _load_batch_facts(self, coins: list) -> dict:
         """Unique traders go straight into the market data, mint accounts are returned."""
@@ -726,7 +731,8 @@ class Scout:
 
     def _follow_alert(self, coin: Coin) -> None:
         multiple = coin.market.price / coin.alert_price
-        coin.alert_peak = max(coin.alert_peak, multiple)
+        if multiple > coin.alert_peak:      # whoever stayed in is warned again after a new high
+            coin.alert_peak, coin.crash_warned = multiple, False
         steps = self.config.alerts.milestones
         reached = [step for step in steps if coin.milestone < step <= multiple]
         if reached:

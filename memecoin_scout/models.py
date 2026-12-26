@@ -167,6 +167,7 @@ class Coin:
     candidate_since: Optional[float] = None
     evaluate_until: float = 0.0         # prolonged whenever the coin is found again
     next_deep_check: float = 0.0
+    examined_at: float = 0.0            # end of the last check, infinite during a check
     snapshot_id: Optional[int] = None
     first_mcap: Optional[float] = None  # market cap at the first check it passed
     took_off: bool = False              # it has multiplied since then
