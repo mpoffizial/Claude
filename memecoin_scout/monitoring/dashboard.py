@@ -9,7 +9,7 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
-from memecoin_scout.models import DEAD_VOLUME
+from memecoin_scout.strategy.scoring import is_candidate
 from memecoin_scout.utils import clean_text, fmt_age, fmt_usd
 
 
@@ -38,7 +38,7 @@ def _header(scout, now: float) -> Text:
     text.append(
         f"  läuft seit {fmt_age(now - scout.started_at)} · {scout.launches_seen} neue Coins"
         f" · {len(scout.coins)} unter Beobachtung · {scout.examined} genau geprüft"
-        f" · Meldung ab {scout.threshold(now):.0f} Punkten"
+        f" · FRÜH ab {scout.threshold(now):.0f} Punkten"
     )
     return text
 
@@ -48,8 +48,7 @@ def _candidates(scout, now: float) -> Table:
                    ">Käufer", "Thema", ">Seit Meldung (max.)")
     coins = [
         coin for coin in scout.coins.values()
-        if coin.card and coin.market and not coin.blocks
-        and (coin.alerted_at or (coin.market.volume_h1 or 0) >= DEAD_VOLUME)
+        if coin.card and not coin.blocks and is_candidate(coin, now, scout.config.candidate)
     ]
     coins.sort(key=lambda coin: coin.card.score, reverse=True)
     for coin in coins[:12]:

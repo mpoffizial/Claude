@@ -1,6 +1,9 @@
 """Decisions of the scout itself, with the sources replaced by fixed answers."""
 
 import asyncio
+import io
+
+import pytest
 
 from memecoin_scout.config import ScoutConfig
 from memecoin_scout.models import Coin, Market, SafetyData, ScoreCard
@@ -317,6 +320,22 @@ def test_a_coin_is_never_examined_twice_at_the_same_time():
     asyncio.run(both(scout.examine_again, lambda: vars(coin).update(took_off=True, next_deep_check=0),
                      (scout.examine_new,)))
     assert examined == ["m", "other", "m"] and coin.examined_at < 1e12
+
+
+def test_the_screen_shows_only_coins_that_are_still_alive():
+    """Seen live: the best candidate was a coin whose pool had just been emptied."""
+    console = pytest.importorskip("rich.console").Console(width=150, record=True, file=io.StringIO())
+    from memecoin_scout.monitoring.dashboard import render
+    scout = make_scout()
+    now = scout.clock.now()
+    for name, price in (("Alive", 3e-7), ("Emptied", 0.0)):
+        scout.coins[name] = Coin(
+            name, name, name, "x", now, created_at=now - 600, market=make_market(price),
+            card=ScoreCard(50, 50, {}, [], [], 1.0),
+        )
+    console.print(render(scout))
+    text = console.export_text()
+    assert "Alive" in text and "Emptied" not in text
 
 
 def test_only_the_rise_after_the_first_passed_check_counts():
