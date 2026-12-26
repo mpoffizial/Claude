@@ -90,7 +90,10 @@ class GeckoTerminal:
         """pool address -> (unique buyers, unique sellers) of the last hour."""
         if not pools:
             return {}
-        answer = await self._api.get(f"{NETWORK}/pools/multi/{','.join(pools[:MAX_POOLS])}")
+        # Finding a coin early matters more than knowing everything about it
+        answer = await self._api.get(
+            f"{NETWORK}/pools/multi/{','.join(pools[:MAX_POOLS])}", patience=15
+        )
         return {
             pool["pool"]: (pool["buyers_h1"], pool["sellers_h1"]) for pool in parse_pools(answer)
         }

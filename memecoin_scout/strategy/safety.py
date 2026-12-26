@@ -51,6 +51,22 @@ def knock_outs(coin: Coin, config: SafetyConfig) -> list:
             reasons.append(
                 f"Vorgetäuschter Handel: {market.trades_per_trader:.0f} Trades je Wallet in 1 h"
             )
+        if data.holders is not None:
+            first_hour = coin.created_at is not None and market.ts - coin.created_at < 3600
+            if (market.buyers_h1 or 0) >= 100 and (
+                data.holders < config.min_holders_per_buyer * market.buyers_h1
+            ):
+                reasons.append(
+                    f"Fast alle verkaufen sofort wieder: {market.buyers_h1:.0f} Käufer, "
+                    f"aber nur {data.holders:.0f} Halter"
+                )
+            elif first_hour and market.on_curve and market.buys_h1 is not None and (
+                data.holders > config.max_holders_per_buy * max(market.buys_h1, 50)
+            ):
+                reasons.append(
+                    f"Vorgetäuschte Halter: {data.holders:.0f} Halter bei nur "
+                    f"{market.buys_h1:.0f} Käufen"
+                )
         if not market.on_curve:
             if market.liquidity is not None and market.liquidity < config.min_dex_liquidity_usd:
                 reasons.append(f"Zu wenig Liquidität (${market.liquidity:.0f})")

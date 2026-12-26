@@ -8,6 +8,7 @@ source is left alone for a while, so one dead API cannot stop the others.
 import asyncio
 import json
 import logging
+import math
 from typing import Any, Optional
 
 import aiohttp
@@ -27,14 +28,17 @@ class RateLimiter:
         self.interval = self.base_interval
         self._clock = clock
         self._next = 0.0
-        self._lock = asyncio.Lock()
+
+    @property
+    def delay(self) -> float:
+        """Seconds a new request would have to wait."""
+        return max(0.0, self._next - self._clock.now())
 
     async def wait(self) -> None:
-        async with self._lock:
-            delay = self._next - self._clock.now()
-            if delay > 0:
-                await self._clock.sleep(delay)
-            self._next = self._clock.now() + self.interval
+        delay = self.delay
+        self._next = self._clock.now() + delay + self.interval
+        if delay > 0:
+            await self._clock.sleep(delay)
 
     def too_fast(self, retry_after: Optional[float]) -> None:
         self.interval = min(self.interval * 1.5, self.base_interval * 6)
@@ -74,15 +78,18 @@ class Api:
             return "wartet"
         return "ok" if self.failures == 0 else f"gestört ({self.last_error})"
 
-    async def get(self, path: str, params: Optional[dict] = None, text: bool = False) -> Any:
-        return await self._request("GET", path, params=params, text=text)
+    async def get(self, path: str, params: Optional[dict] = None, text: bool = False,
+                  patience: float = math.inf) -> Any:
+        """patience: do without the answer rather than wait longer than this for a free slot."""
+        return await self._request("GET", path, params=params, text=text, patience=patience)
 
     async def post(self, path: str, body: Any) -> Any:
         return await self._request("POST", path, body=body)
 
-    async def _request(self, method, path, params=None, body=None, text=False) -> Any:
+    async def _request(self, method, path, params=None, body=None, text=False,
+                       patience=math.inf) -> Any:
         for attempt in (1, 2):
-            if self._clock.now() < self._paused_until:
+            if self._clock.now() < self._paused_until or self.limiter.delay > patience:
                 return None
             await self.limiter.wait()
             try:

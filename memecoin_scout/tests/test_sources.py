@@ -214,5 +214,8 @@ def test_http_backs_off_and_recovers():
             await clock.sleep(20)
             assert await api.get("/d") == {"fine": True}
             assert api.status == "ok"
+            api.limiter.too_fast(500.0)         # nobody waits for this answer
+            assert api.limiter.delay > 400 and await api.get("/e", patience=15) is None
+            assert len(calls) == before + 1
         await runner.cleanup()
     asyncio.run(scenario())

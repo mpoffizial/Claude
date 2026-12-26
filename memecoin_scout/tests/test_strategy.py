@@ -153,6 +153,14 @@ def test_market_signs_block_the_coin():
     assert "Vorgetäuschter Handel: 2012 Käufer" in knock_outs(staged, config)[0]
     washed = make_coin(buyers_h1=130, sellers_h1=110, buys_h1=900, sells_h1=700)
     assert "12 Trades je Wallet" in knock_outs(washed, config)[0]
+    # Seen live: 606 buyers and 48 holders, or 466 holders after 173 buys
+    fresh = make_coin(age_minutes=5, dex="pumpfun", buyers_h1=606, sellers_h1=600, buys_h1=610)
+    fresh.safety.holders = 48
+    assert "aber nur 48 Halter" in knock_outs(fresh, config)[0]
+    fresh.market.buyers_h1, fresh.market.buys_h1, fresh.safety.holders = 104, 173, 466
+    assert "466 Halter bei nur 173 Käufen" in knock_outs(fresh, config)[0]
+    fresh.market.dex = "pumpswap"       # the new pool does not know the earlier buys
+    assert knock_outs(fresh, config) == []
     assert "Liquidität" in knock_outs(make_coin(liquidity=500), config)[0]
     assert knock_outs(make_coin(liquidity=None, dex="pumpfun"), config) == []
     fast = make_coin()
@@ -196,7 +204,14 @@ def test_score_rewards_broad_demand_and_leadership():
 
 def test_the_pace_of_buyers_counts_from_the_moment_a_coin_wakes_up():
     pace = lambda coin: build_features(coin, 1e9)["buyers_per_min"]     # noqa: E731
-    assert pace(make_coin(age_minutes=4, buyers_h1=400, buys_m5=500, buys_h1=500)) == 100
+    young = make_coin(age_minutes=4, buyers_h1=400, buys_m5=500, buys_h1=500)
+    assert pace(young) == 100
+    young.market.pair_created_at = 1e9 - 120        # moved to the exchange two minutes ago
+    assert pace(young) == 200
+    unknown = make_coin(age_minutes=4, buyers_h1=None, buys_m5=500, buys_h1=500, dex="pumpfun")
+    assert pace(unknown) is None
+    unknown.safety.holders = 380        # GeckoTerminal does not answer, RugCheck does
+    assert pace(unknown) == 95
     old = 30 * 24 * 60
     assert pace(make_coin(old, buyers_h1=600, buys_m5=50, buys_h1=900)) == 10
     assert pace(make_coin(old, buyers_h1=600, buys_m5=450, buys_h1=900)) == 60

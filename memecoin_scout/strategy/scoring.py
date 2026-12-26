@@ -34,6 +34,7 @@ FEATURES = {
     "dev_pct": "Anteil Ersteller (%)",
     "insider_pct": "Anteil Insider (%)",
     "holders": "Anzahl Halter",
+    "holders_per_buyer": "Halter je Käufer",
     "twin_wallets": "große Halter mit gleichem Guthaben",
     "empty_wallets_pct": "leere Wallets unter Haltern (%)",
     "rug_score": "RugCheck-Risiko",
@@ -85,12 +86,17 @@ def build_features(
         before = max(m.volume_h24 - (m.volume_h1 or 0), 0) / 23
         awakening = (m.volume_h1 or 0) / max(before, 50.0)
 
-    pace = None
-    if buyers is not None and minutes is not None:
-        pace = buyers / min(max(minutes, 1), 60)
+    pace, crowd = None, buyers
+    holders = s.holders if s else None
+    if crowd is None and holders is not None and m.on_curve and age is not None and age < 3600:
+        crowd = min(holders, m.buys_h1 or 0)    # nearly the same for a coin this young
+    if crowd is not None and minutes is not None:
+        # Buyers are counted per pool, and the pool on the exchange is younger than the coin
+        pool = minutes if m.pair_created_at is None else (now - m.pair_created_at) / 60
+        span = max(min(minutes, pool, 60), 1)
+        pace = crowd / span
         if m.buys_h1:       # a coin that woke up ten minutes ago did not need the whole hour
-            lately = buyers * (m.buys_m5 or 0) / m.buys_h1
-            pace = max(pace, lately / min(max(minutes, 1), 5))
+            pace = max(pace, crowd * (m.buys_m5 or 0) / m.buys_h1 / min(span, 5))
 
     dev_pct = s.dev_pct if s and s.dev_pct is not None else coin.dev_pct
     return {
@@ -110,7 +116,8 @@ def build_features(
         "max_holder_pct": s.max_holder_pct if s else None,
         "dev_pct": dev_pct,
         "insider_pct": s.insider_pct if s else None,
-        "holders": s.holders if s else None,
+        "holders": holders,
+        "holders_per_buyer": None if holders is None or not buyers else holders / buyers,
         "twin_wallets": s.twin_wallets if s else None,
         "empty_wallets_pct": s.empty_wallets_pct if s else None,
         "rug_score": s.rug_score if s else None,

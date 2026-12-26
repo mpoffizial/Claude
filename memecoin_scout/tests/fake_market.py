@@ -255,11 +255,12 @@ class FakeMarket:
             {"address": address(self.rng), "owner": wallet, "pct": share, "insider": False}
             for wallet in coin.holders
         ]
+        all_buys = coin.window(self.clock.now(), math.inf)[0]
         return web.json_response({
             "mint": coin.mint, "creator": coin.creator, "rugged": False, "score_normalised": 10,
             "token": {"mintAuthority": None, "freezeAuthority": None},
             "risks": [{"name": "Low Liquidity", "level": "danger"}],
-            "topHolders": holders, "totalHolders": 250,
+            "topHolders": holders, "totalHolders": 15 + int(all_buys * 0.6),
             "markets": [{"lp": {"lpLockedPct": 100}}],
         })
 
