@@ -59,16 +59,16 @@ def build_market(clock: Clock) -> tuple:
         "crash": market.add(FakeCoin(   # looks great, then collapses
             "Skibidi <b>Owl</b> [red]", "OWL", minute(12),
             caps=[(0, 5000), (20, 35_000), (45, 70_000), (60, 14_000), (300, 9000)],
-            trades=[(0, 45, 16, 6, 110), (45, 300, 1, 2, 50)], top10=14, dev=0.5,
+            trades=[(0, 45, 60, 24, 25), (45, 300, 1, 2, 50)], top10=14, dev=0.5,
         )),
         "winner": market.add(FakeCoin(  # leads its theme and keeps growing
             "Moo Deng", "MOODENG", minute(22),
             caps=[(0, 5000), (15, 20_000), (30, 45_000), (90, 400_000), (150, 700_000)],
-            trades=[(0, 400, 9, 5, 110)], top10=17, dev=1,
+            trades=[(0, 400, 40, 24, 25)], top10=17, dev=1,
         )),
         "emptied": market.add(FakeCoin(     # the creator takes the money out of the pool
             "Turbo Toad", "TURBO", minute(60), dex="pumpswap",
-            caps=[(0, 20_000), (30, 60_000), (300, 90_000)], trades=[(0, 300, 60, 30, 120)],
+            caps=[(0, 20_000), (30, 60_000), (300, 90_000)], trades=[(0, 300, 90, 45, 30)],
             top10=15, emptied=50,
         )),
         "sleeper": market.add(FakeCoin(     # 20 days old, wakes up when the meme goes viral

@@ -121,7 +121,7 @@ class LearningConfig:
 @dataclass
 class AlertConfig:
     max_per_day: int = 24               # only about this many, the best of all coins of a day
-    min_score: float = 45               # never fewer points than this
+    min_score: float = 50               # never fewer points than this
     min_score_at_start: float = 55      # while there are too few coins to compare with
     raise_per_alert: float = 1          # points more for every alert of the last hour
     min_data_share: float = 0.6         # share of the score that rests on real data

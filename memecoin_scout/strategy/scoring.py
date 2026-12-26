@@ -107,7 +107,7 @@ def build_features(
         "buyer_seller_ratio": ratio,
         "acceleration": acceleration,
         "awakening": awakening,
-        "usd_per_buyer": None if not buyers else (m.volume_h1 or 0) / buyers,
+        "usd_per_buyer": None if not crowd else (m.volume_h1 or 0) / crowd,
         "trades_per_trader": m.trades_per_trader,
         "turnover_h1": None if not m.mcap else (m.volume_h1 or 0) / m.mcap,
         "mcap": m.mcap,
@@ -189,27 +189,29 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
         parts[part] = (have + points, total + maximum)
         return points
 
-    # Demand: many small buyers beat a few big ones. The ranges are those of real
+    # Demand: a crowd of small buyers beats a few big ones. In the live test this
+    # separated the risers better than anything else. The ranges are those of real
     # candidates; what every candidate has does not help to choose between them.
     # Bots rush into every new coin, so its crowd must be bigger to stand out.
-    crowd = (10, 250) if f["awakening"] is None else (5, 100)
-    add("Nachfrage", 16, log_ramp(f["buyers_per_min"], *crowd))
+    new = f["awakening"] is None
+    add("Nachfrage", 16, log_ramp(f["buyers_per_min"], *((10, 250) if new else (5, 100))))
     add("Nachfrage", 6, ramp(f["buyer_seller_ratio"], 1.0, 2.0))
-    if f["awakening"] is not None:
+    if not new:
         tempo = ramp(f["awakening"], 3, 12)
     elif f["acceleration"] is not None:
         tempo = ramp(f["acceleration"], 0.8, 2.0)
     else:
         tempo = ramp(f["change_m5"], 0, 100)
     add("Nachfrage", 6, tempo)
-    add("Nachfrage", 4, 0.0 if _tiny_buys(f) else log_ramp(f["usd_per_buyer"], 800, 120))
-    add("Nachfrage", 4, ramp(f["trades_per_trader"], 5, 1.8))
+    small = log_ramp(f["usd_per_buyer"], *((150, 40) if new else (400, 80)))
+    add("Nachfrage", 12, 0.0 if _tiny_buys(f) else small)
+    add("Nachfrage", 6, ramp(f["trades_per_trader"], 4, 1))
 
-    # Distribution: concentrated coins are the ones that get dumped
-    add("Verteilung", 8, ramp(f["top10_pct"], 35, 12))
-    add("Verteilung", 3, ramp(f["dev_pct"], 8, 1))
-    add("Verteilung", 3, ramp(f["max_holder_pct"], 8, 2))
-    add("Verteilung", 4, ramp(f["insider_pct"], 15, 0))
+    # Distribution: the scam filter stops the bad cases, the rest makes little difference
+    add("Verteilung", 4, ramp(f["top10_pct"], 35, 12))
+    add("Verteilung", 2, ramp(f["dev_pct"], 8, 1))
+    add("Verteilung", 2, ramp(f["max_holder_pct"], 8, 2))
+    add("Verteilung", 2, ramp(f["insider_pct"], 15, 0))
 
     # Theme: is it exploding, among coin creators or in the outside world?
     # Followers get little, because the money usually ends up in the leading coin.
@@ -221,15 +223,14 @@ def score_coin(f: dict, narrative: Optional[Narrative] = None,
     add("Community", 1, f["telegram"])      # used to matter, but new coins hardly have one
     add("Community", 2, f["twitter"])
     add("Community", 2, f["website"])
-    add("Community", 1, f["boosted"])
 
     wallets = f["proven_wallets"]
     add("Historie", 3, None if wallets is None else ramp(wallets, 0, 3))
     wins = f["creator_wins"]
-    add("Historie", 4, None if wins is None else float(wins >= 1))
+    add("Historie", 3, None if wins is None else float(wins >= 1))
 
     # Most coins peak within minutes after the crowd arrives, so being early is half the game
-    start = ramp(f["age_min"], 45, 5) if f["awakening"] is None else ramp(f["awakening"], 4, 12)
+    start = ramp(f["age_min"], 45, 5) if new else ramp(f["awakening"], 4, 12)
     add("Luft nach oben", 4, start)
     add("Luft nach oben", 4, log_ramp(f["mcap"], 500_000, 10_000))
 
@@ -263,10 +264,10 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
         cons.append(f"Nur Mitläufer im Thema ({share * 100:.0f} % des Volumens)")
         penalty += 8
     if f["earlier_copies"] >= 4:
+        # No deduction: both of the biggest risers of the live test were such a restart
         cons.append(
             f"Serie: schon {f['earlier_copies']:.0f} Coins mit gleichem Namen und gleichen Links"
         )
-        penalty += 3
     elif copies >= 5 and not narrative and not topic:
         cons.append(f"{copies} weitere Coins mit gleichem Namen")
         penalty += 4
@@ -289,11 +290,13 @@ def _explain(f: dict, narrative: Optional[Narrative], topic: Optional[Topic]) ->
     if f["trades_per_trader"] is not None and f["trades_per_trader"] >= 5:
         cons.append(f"{f['trades_per_trader']:.0f} Trades je Wallet, Verdacht auf Bots")
         penalty += 6
-    if f["usd_per_buyer"] is not None and f["usd_per_buyer"] >= 1000:
-        cons.append(f"Wenige große Käufer (${f['usd_per_buyer']:.0f} je Käufer)")
-    elif _tiny_buys(f):
+    if _tiny_buys(f):
         cons.append(f"Nur ${f['usd_per_buyer']:.0f} je Käufer, Verdacht auf Bot-Farm")
         penalty += 10
+    elif f["usd_per_buyer"] is not None and f["usd_per_buyer"] <= 70:
+        pros.append(f"Viele kleine Käufer (im Schnitt ${f['usd_per_buyer']:.0f})")
+    elif f["usd_per_buyer"] is not None and f["usd_per_buyer"] >= 250:
+        cons.append(f"Eher wenige große Käufer (im Schnitt ${f['usd_per_buyer']:.0f})")
 
     if f["top10_pct"] is not None:
         text = f"Top 10 halten {f['top10_pct']:.0f} %"

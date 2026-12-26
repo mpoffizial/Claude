@@ -123,7 +123,7 @@ def test_theme_joins_outside_trend():
 
 def make_coin(age_minutes=40, safety=None, **market) -> Coin:
     values = dict(
-        mcap=60_000, liquidity=20_000, volume_m5=4000, volume_h1=30_000, volume_h24=30_000,
+        mcap=60_000, liquidity=20_000, volume_m5=1500, volume_h1=12_000, volume_h24=12_000,
         buys_m5=30, sells_m5=15, buys_h1=260, sells_h1=150, change_m5=5, change_h1=80,
         buyers_h1=190, sellers_h1=110,
     )
@@ -206,7 +206,7 @@ def test_traction_filter():
     # Old coins must trade clearly more than on a normal day
     old = 30 * 24 * 60
     assert not is_candidate(make_coin(old, volume_h24=600_000), now, config)
-    assert is_candidate(make_coin(old, volume_h24=90_000), now, config)
+    assert is_candidate(make_coin(old, volume_h24=60_000), now, config)
 
 
 def test_score_rewards_broad_demand_and_leadership():
@@ -215,7 +215,11 @@ def test_score_rewards_broad_demand_and_leadership():
     good = score(make_coin())
     bots = score(make_coin(buyers_h1=20, sellers_h1=18))
     held = score(make_coin(safety=SafetyData(True, True, top10_pct=40, max_holder_pct=12, dev_pct=9)))
-    assert good.score > bots.score + 10 and good.score > held.score + 10
+    assert good.score > bots.score + 10 and good.score > held.score + 5
+    # The same money from fewer people is worth less
+    few = score(make_coin(buyers_h1=45, sellers_h1=40))
+    assert good.score > few.score + 10 and any("wenige große Käufer" in text for text in few.concerns)
+    assert any("kleine Käufer (im Schnitt $63)" in text for text in good.reasons)
     assert any("Bots" in text for text in bots.concerns)
     farm = score(make_coin(volume_h1=4000))
     assert farm.score < good.score - 10 and any("Bot-Farm" in text for text in farm.concerns)
@@ -223,7 +227,7 @@ def test_score_rewards_broad_demand_and_leadership():
     fresh = score(make_coin(age_minutes=2, volume_h1=4000))
     assert not any("Bot-Farm" in text for text in fresh.concerns)
     copy = score(make_coin(), earlier_copies=26)
-    assert copy.score < good.score and any("Serie: schon 26" in text for text in copy.concerns)
+    assert any("Serie: schon 26" in text for text in copy.concerns)
 
     topic = Topic("moo deng", "KnowYourMeme", 1.0, 0.0)
     leader = score(make_coin(), topic=topic, theme_share=0.7, copies=8)

@@ -52,8 +52,9 @@ Meldung prüft er den Kurs noch einmal, damit er keinen Coin meldet, der schon a
 
 Unter allen neuen Coins sucht er nach vier Dingen, die Gewinner gemeinsam hatten:
 
-**1. Sehr viele neue Käufer pro Minute.** Das ist das wichtigste Zeichen. Gezählt werden
-verschiedene Wallets, nicht Transaktionen, denn die lassen sich leicht fälschen.
+**1. Eine echte Menschenmenge.** Das ist das wichtigste Zeichen: viele verschiedene Käufer pro
+Minute, die jeweils nur kleine Beträge einsetzen, statt weniger Großkäufer und Bots. Gezählt
+werden Wallets, nicht Transaktionen, denn die lassen sich leicht fälschen.
 
 **2. Das Thema geht gerade viral.** Tausende Leute beobachten TikTok, X und die Nachrichten, um
 als Erste den passenden Coin zu starten. Diese Launches sind deshalb selbst der schnellste
@@ -64,7 +65,8 @@ Ausreißer als „Themenwelle“. Google Trends, Bluesky und KnowYourMeme kommen
 **3. Es ist der führende Coin des Themas.** Zu jedem Trend entstehen Dutzende Kopien. Punkte
 bekommt vor allem der Coin, auf den der größte Teil des Handels entfällt.
 
-**4. Er ist sauber verteilt.** Halten wenige Wallets das meiste, verkaufen sie auf die Käufer ab.
+**4. Er ist noch klein und sauber verteilt.** Die meisten Coins erreichen ihr Hoch wenige Minuten,
+nachdem die Menge kommt. Und halten wenige Wallets das meiste, verkaufen sie auf die Käufer ab.
 
 Zwei Arten von Meldungen:
 
@@ -164,7 +166,7 @@ Alle Grenzwerte stehen mit Erklärung in `config.py`, zum Beispiel:
 | Einstellung | Bedeutung | Standard |
 |---|---|---|
 | `AlertConfig.max_per_day` | Ungefähre Meldungen pro Tag, die Schwelle passt sich an | 24 |
-| `AlertConfig.min_score` | Weniger Punkte darf eine Meldung nie haben | 45 |
+| `AlertConfig.min_score` | Weniger Punkte darf eine Meldung nie haben | 50 |
 | `AlertConfig.min_score_at_start` | Mindestpunktzahl, solange Vergleichswerte fehlen | 55 |
 | `CandidateConfig.min_mcap_usd` | Kleinster Marktwert, der geprüft wird | 8.000 $ |
 | `CandidateConfig.max_mcap_usd` | Darüber gilt ein Coin nicht mehr als früh | 3 Mio. $ |
