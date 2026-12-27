@@ -86,7 +86,7 @@ export function patch(mat, h = {}) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, h.uniforms || {});
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nuniform float uTime; uniform vec2 uWind;\n${h.vPars || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nuniform float uTime; uniform vec2 uWind;${h.vm ? ' uniform vec3 uSunDir;' : ''}\n${h.vPars || ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${h.vNormal || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${h.vMain || ''}`)
       .replace('#include <project_vertex>', /* glsl */`
@@ -100,7 +100,7 @@ ccW = instanceMatrix * ccW;
 ccW = modelMatrix * ccW;
 ${h.vWorld || ''}
 vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMatrix * mvPosition;`)
-      .replace('#include <worldpos_vertex>', '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = ccW;\n#endif');
+      .replace('#include <worldpos_vertex>', (h.vm ? '#define CC_VM\n' : '') + '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = ccW;\n#ifdef CC_VM\nworldPosition.xyz += uSunDir * 1.15;\n#endif\n#endif');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${DYN}\n${h.fPars || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat ccAO = 1.0; float ccWetK = 1.0;\n${h.fColor || ''}`)
@@ -112,7 +112,7 @@ vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMat
       .replace('#include <opaque_fragment>', `${h.fEnd || ''}\n#include <opaque_fragment>`)
       .replace('#include <fog_fragment>', h.noFog ? '' : 'gl_FragColor.rgb = ccFog( gl_FragColor.rgb, vWPos );');
   };
-  mat.customProgramCacheKey = () => key + (h.wet ? 'w' : '');
+  mat.customProgramCacheKey = () => key + (h.wet ? 'w' : '') + (h.vm ? 'v' : '');
   return mat;
 }
 // Nässe: nach oben zeigende Flächen werden dunkler und glatter, mit Pfützen aus Rauschen

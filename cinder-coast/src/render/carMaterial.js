@@ -13,36 +13,45 @@ export function carMaterial({ glass = false, interiorView = false } = {}) {
   const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide, transparent: glass, depthWrite: !glass, envMapIntensity: 1 });
   return patch(m, {
     key: 'car' + (glass ? 'g' : ''),
-    uniforms: { uPal: { value: pal }, uPal2: { value: pal2 } },
-    vPars: /* glsl */`attribute vec4 aMat; attribute vec3 iCol; attribute vec3 iCol2; attribute vec4 iState; attribute vec4 iState2;
-uniform vec4 uPal[${P.length}]; uniform vec2 uPal2[${P.length}]; flat varying int vM; varying vec4 vPal; varying vec2 vPal2; varying float vAo; varying vec3 vLP; varying vec4 vSt; varying vec4 vSt2;`,
-    vMain: /* glsl */`vM = int( aMat.x + 0.5 ); vPal = uPal[ vM ]; vPal2 = uPal2[ vM ]; vAo = aMat.y / 255.0; vLP = position; vSt = iState; vSt2 = iState2;
-if ( vM == 0 || vM == 23 || vM == 24 ) vPal.rgb = iCol; if ( vM == 8 || ( vM == 23 && ( iState2.z == 1.0 || iState2.z == 3.0 ) ) || ( vM == 24 && iState2.z >= 2.0 ) ) vPal.rgb = iCol2;`,
-    fPars: /* glsl */`flat varying int vM; varying vec4 vPal; varying vec2 vPal2; varying float vAo; varying vec3 vLP; varying vec4 vSt; varying vec4 vSt2;`,
+    uniforms: { uPal: { value: pal }, uPal2: { value: pal2 }, uIn: { value: new THREE.Vector4( 1.05, 0, 0, 0 ) } },
+    vPars: /* glsl */`attribute vec4 aMat; attribute vec3 iCol; attribute vec3 iCol2; attribute vec4 iState; attribute vec4 iState2; attribute vec4 iD0; attribute vec4 iD1; attribute vec4 iD2; attribute vec4 iD3; varying float vDt;
+uniform vec4 uPal[${P.length}]; uniform vec2 uPal2[${P.length}]; flat varying int vM; varying vec4 vPal; varying vec2 vPal2; varying float vAo; varying vec3 vLP; varying vec4 vSt; varying vec4 vSt2;
+void ccD1( vec4 d, vec3 p, inout vec3 o, inout float a ) { float k = abs( d.x ); if ( k < 0.002 ) return; vec3 r = p - d.yzw; float f = exp( - dot( r, r ) * 1.75 ); vec3 q = d.x > 0.0 ? vec3( 0.0, - 0.14, - sign( d.w ) ) : vec3( - sign( d.y ), - 0.1, 0.0 ); float c = sin( p.x * 14.0 + p.y * 19.0 ) * sin( p.z * 16.0 + p.y * 9.0 + p.x * 5.0 ); o += q * k * f * ( 0.78 + 0.42 * c ); a += k * f; }
+vec3 ccDent( vec3 p, out float a ) { vec3 o = vec3( 0.0 ); a = 0.0; ccD1( iD0, p, o, a ); ccD1( iD1, p, o, a ); ccD1( iD2, p, o, a ); ccD1( iD3, p, o, a ); return o; }`,
+    vNormal: /* glsl */`float ccDa = 0.0; vec3 ccDo = vec3( 0.0 ); if ( abs( iD0.x ) + abs( iD1.x ) + abs( iD2.x ) + abs( iD3.x ) > 0.002 ) { ccDo = ccDent( position, ccDa ); if ( ccDa > 0.004 ) { vec3 t1 = normalize( cross( objectNormal, vec3( 0.31, 0.9, 0.23 ) ) ), t2 = cross( objectNormal, t1 ); float q; vec3 a = t1 * 0.05 + ccDent( position + t1 * 0.05, q ) - ccDo, b = t2 * 0.05 + ccDent( position + t2 * 0.05, q ) - ccDo; vec3 n = cross( a, b ); objectNormal = normalize( n ) * sign( dot( n, objectNormal ) + 1e-5 ); } }`,
+    vMain: /* glsl */`transformed += ccDo; vDt = ccDa; float ccLv = mod( iState2.z, 8.0 ); vM = int( aMat.x + 0.5 ); vPal = uPal[ vM ]; vPal2 = uPal2[ vM ]; vAo = aMat.y / 255.0; vLP = position; vSt = iState; vSt2 = iState2;
+if ( vM == 0 || vM == 23 || vM == 24 ) vPal.rgb = iCol; if ( vM == 8 || ( vM == 23 && ( ccLv == 1.0 || ccLv == 3.0 ) ) || ( vM == 24 && ccLv >= 2.0 ) ) vPal.rgb = iCol2;`,
+    fPars: /* glsl */`uniform vec4 uIn; varying float vDt; float ccCrk = 0.0; vec3 ccVor( vec2 p ) { vec2 i = floor( p ), f = fract( p ); float a = 9.0, b = 9.0, id = 0.0; for ( int y = -1; y < 2; y ++ ) for ( int x = -1; x < 2; x ++ ) { vec2 g = vec2( float( x ), float( y ) ), o = vec2( hash2( i + g ), hash2( i + g + 17.3 ) ); float d = length( g + o - f ); if ( d < a ) { b = a; a = d; id = hash2( i + g + 5.1 ); } else if ( d < b ) b = d; } return vec3( a, b - a, id ); }
+flat varying int vM; varying vec4 vPal; varying vec2 vPal2; varying float vAo; varying vec3 vLP; varying vec4 vSt; varying vec4 vSt2;`,
     fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = vAo; float ccDirt = 0.0; bool ccBack = ! gl_FrontFacing;
 bool ccPaint = vM == 0 || vM == 8 || vM == 23 || vM == 24;
 if ( ccPaint ) { float bake = vSt2.y; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.02, 0.017, 0.015 ), bake );
 	ccDirt = vSt2.x * smoothstep( 0.9, 0.2, vLP.y ) * ( 0.5 + 0.7 * texture2D( uNoise, vLP.zy * 0.7 ).r ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.16, 0.13, 0.1 ), clamp( ccDirt, 0.0, 0.8 ) ); }
 if ( vM == 22 ) { float gx = step( 0.35, fract( vLP.y * 28.0 ) ); diffuseColor.rgb = mix( vec3( 0.004 ), vec3( 0.045 ), gx ); }
-if ( ccBack ) { diffuseColor.rgb = vM == 1 ? vec3( 0.01 ) : vec3( 0.035, 0.034, 0.033 ); ccAO = 0.35; }
-${glass ? 'float ccFr = 0.0; diffuseColor.a = ccBack ? 0.12 : 0.62; if ( vSt2.y > 0.5 ) discard;' : ''}`,
+if ( ccBack ) { float hd = smoothstep( 0.0, 0.12, vLP.y - uIn.x ); float st = 0.86 + 0.14 * step( 0.12, fract( vLP.y * 7.0 ) ); diffuseColor.rgb = vM == 1 ? vec3( 0.01 ) : mix( vec3( 0.055, 0.053, 0.052 ) * st, vec3( 0.3, 0.29, 0.27 ), hd ) * ( 1.0 - 0.8 * vSt2.y ); ccAO = 0.75; }
+if ( ccPaint && vDt > 0.03 ) { float sc = smoothstep( 0.6, 0.72, texture2D( uNoise, vLP.zy * vec2( 0.9, 2.3 ) + vLP.x ).g + vDt * 0.5 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.16, 0.155, 0.15 ), sc * smoothstep( 0.03, 0.14, vDt ) * 0.8 ); }
+if ( vM == 1 && ( vSt2.z > 7.5 || vDt > 0.09 ) ) { vec2 q = abs( vLP.x ) > 0.62 ? vLP.zy : vLP.xy; vec3 v = ccVor( q * 13.0 ), w = ccVor( q * 4.5 + 3.0 ); if ( w.z < ( vSt2.z > 7.5 ? 0.4 : 0.12 ) ) discard; ccCrk = max( smoothstep( 0.1, 0.02, v.y ), smoothstep( 0.05, 0.01, w.y ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.55, 0.6, 0.6 ), 0.12 + ccCrk * 0.7 ); }
+${glass ? 'float ccFr = 0.0; diffuseColor.a = ccBack ? 0.12 : 0.55; diffuseColor.a = mix( diffuseColor.a, 0.85, ccCrk ); if ( vSt2.y > 0.5 ) discard;' : ''}`,
     fRough: /* glsl */`roughnessFactor = vPal.a; metalnessFactor = vPal2.x; if ( ccPaint ) { roughnessFactor = mix( roughnessFactor, 0.95, max( vSt2.y, ccDirt ) ); metalnessFactor *= 1.0 - max( vSt2.y, ccDirt ); }
 if ( ccBack ) { roughnessFactor = 0.9; metalnessFactor = 0.0; }`,
     fEmis: /* glsl */`if ( ! ccBack && vSt2.y < 0.5 ) {
-	if ( vM == 4 ) totalEmissiveRadiance += vec3( 1.0, 0.93, 0.8 ) * vSt.x * 26.0; if ( vM == 10 ) totalEmissiveRadiance += vec3( 0.85, 0.95, 1.0 ) * ( 0.5 + vSt.x * 6.0 );
+	if ( vM == 4 ) totalEmissiveRadiance += vec3( 1.0, 0.93, 0.8 ) * vSt.x * 26.0 * step( vDt, 0.1 ); if ( vM == 10 ) totalEmissiveRadiance += vec3( 0.85, 0.95, 1.0 ) * ( 0.5 + vSt.x * 6.0 );
 	if ( vM == 5 ) totalEmissiveRadiance += vec3( 1.0, 0.02, 0.01 ) * ( 0.02 + vSt.x * 0.9 + vSt.y * 6.0 );
 	if ( vM == 6 ) totalEmissiveRadiance += vec3( 1.0, 0.36, 0.02 ) * ( vLP.x > 0.0 ? vSt.z : vSt.w ) * 7.0;
 	if ( vM == 19 ) totalEmissiveRadiance += vec3( 0.05, 0.2, 1.0 ) * vSt2.w * step( 0.5, fract( uTime * 2.2 + step( 0.0, vLP.x ) * 0.5 ) ) * step( 0.4, fract( uTime * 13.0 ) ) * 22.0; if ( vM == 20 ) totalEmissiveRadiance += vec3( 1.0, 0.05, 0.03 ) * vSt2.w * step( 0.5, fract( uTime * 2.2 + step( 0.0, vLP.x ) * 0.5 + 0.5 ) ) * 16.0; }
 totalEmissiveRadiance += ccL * 0.12 * pow( 1.0 - abs( dot( normalize( vViewPosition ), normal ) ), 3.0 );`,
     fMat: /* glsl */`material.clearcoat *= ccBack ? 0.0 : vPal2.y * ( 1.0 - max( vSt2.y, ccDirt ) );`,
-    fEnd: glass ? /* glsl */`{ float fr = pow( 1.0 - saturate( abs( dot( normal, geometryViewDir ) ) ), 4.0 ); diffuseColor.a = ccBack ? 0.1 : mix( diffuseColor.a, 1.0, fr ); }` : '',
+    fEnd: glass ? /* glsl */`{ float fr = pow( 1.0 - saturate( abs( dot( normal, geometryViewDir ) ) ), 4.0 ); diffuseColor.a = ccBack ? 0.1 : mix( diffuseColor.a, 1.0, fr ); if ( ccCrk > 0.0 ) diffuseColor.a = max( diffuseColor.a, ccCrk * 0.8 ); }` : '',
   });
 }
-// Instanzierte Hülle um eine Karosserie: eigene Farben und Lichtzustände je Fahrzeug
-export function carInstanced(geo, mat, cap) {
-  const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
-  const mk = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
-  mk('iCol', 3); mk('iCol2', 3); mk('iState', 4); mk('iState2', 4);
-  const im = new THREE.InstancedMesh(g, mat, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.count = 0;
-  return im;
+// Instanzierte Fahrzeuge: mehrere Netze (Karosserie, Glas) teilen sich dieselben Instanzdaten
+const ATT = [['iCol', 3], ['iCol2', 3], ['iState', 4], ['iState2', 4], ['iD0', 4], ['iD1', 4], ['iD2', 4], ['iD3', 4]];
+export class CarPool {
+  constructor(scene, parts, cap, plain = false) { this.cap = cap; this.n = 0; this.a = {}; this.im = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); this.im.setUsage(THREE.DynamicDrawUsage); if (!plain) for (const [k, s] of ATT) { const a = this.a[k] = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); }
+    this.meshes = parts.map(([geo, mat, o = {}]) => { const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); for (const k in this.a) g.setAttribute(k, this.a[k]); const m = new THREE.InstancedMesh(g, mat, 1); m.instanceMatrix = this.im; m.frustumCulled = false; m.count = 0; m.visible = false; m.castShadow = o.cast !== false; m.receiveShadow = true; m.renderOrder = o.order || 0; if (o.refl) m.layers.enable(2); scene.add(m); return m; }); }
+  begin() { this.n = 0; }
+  add(mat, v) { if (this.n >= this.cap) return; const i = this.n++; this.im.array.set(mat.elements, i * 16); if (!v) return; const A = this.a; A.iCol.array.set(v.col, i * 3); A.iCol2.array.set(v.col2, i * 3); A.iState.array.set(v.st, i * 4); A.iState2.array.set(v.st2, i * 4); for (let k = 0; k < 4; k++) A['iD' + k].array.set(v.dents[k], i * 4); }
+  end() { const n = this.n; for (const m of this.meshes) { m.count = n; m.visible = n > 0; } if (!n) return; for (const a of [this.im, ...Object.values(this.a)]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } }
 }
+// einfache Variante für die Modell-Werkstatt
+export function carInstanced(geo, mat, cap) { const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); for (const [n, s] of ATT) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s)); const im = new THREE.InstancedMesh(g, mat, cap); im.frustumCulled = false; im.count = 0; return im; }

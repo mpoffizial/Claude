@@ -8,6 +8,7 @@ export function weaponMaterial(paint = 0x3a3d2c, opt = {}) {
   const pal = P.map(p => new THREE.Vector4(p[0], p[1], p[2], p[3])), met = P.map(p => p[4]), c = new THREE.Color(paint); pal[10].set(c.r, c.g, c.b, 0.55);
   const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1 }); m.userData.pal = pal;
   return patch(m, {
+    vm: opt.fp,
     key: 'weapon' + (opt.fp ? 'fp' : ''), uniforms: { uGp: { value: pal }, uGm: { value: met } },
     vPars: `attribute vec4 aMat; uniform vec4 uGp[${P.length}]; uniform float uGm[${P.length}]; flat varying int vM; varying vec4 vPal; varying float vMe; varying float vAo; varying vec3 vBP;`,
     vMain: 'vM = int( aMat.x + 0.5 ); vPal = uGp[ vM ]; vMe = uGm[ vM ]; vAo = aMat.y / 255.0; vBP = position;',

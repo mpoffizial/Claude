@@ -1,0 +1,15 @@
+// Gehwegnetz: Wege beidseits der Stadtstraßen, Ecken und Überwege
+import { edges, nodes, RINGS, AEND, groundAt, polar, district, ALAND, BAY } from '../world/layout.js';
+import { trimAt } from '../world/roads.js';
+import { onEdge, signal } from '../world/props.js';
+import { Grid, hyp, clamp, lerp, rnd } from '../core/math.js';
+// Weg: {e, s: Seite ±1, a, b: Bogenlänge von/bis, off: Abstand der Mitte, w: nutzbare Breite, x[2]: Anschlüsse an Anfang und Ende}
+export const walks = []; export const walkGrid = new Grid(40); const byEdge = new Map();
+for (const e of edges) { if (e.type !== 'ring' && e.type !== 'rad') continue; const a = trimAt(e, e.a), b = e.len - trimAt(e, e.b); if (b - a < 6) continue; const pair = {}; for (const s of [1, -1]) { let off = e.w / 2 + 1.75, w = 1.5; const m = onEdge(e, e.len / 2, s * (e.w / 2 + 6)), r = hyp(m.x, m.z); if (e.type === 'ring' && e.ring === 0 && r < RINGS[0].r) { off = e.w / 2 + 9; w = 15; } else { const d = district(r, polar(m.x, m.z)[1]); if (d === 'villa') { off = e.w / 2 + 1.35; w = 1; } else if (d === 'alt') { off = e.w / 2 + 1.5; w = 1.2; } else { off = e.w / 2 + 2; w = 2; } } const W = { id: walks.length, e, s, a, b, off, w, x: [[], []] }; walks.push(W); pair[s] = W; const p = onEdge(e, (a + b) / 2, s * off); for (let q = a; q <= b; q += 20) { const o = onEdge(e, q, s * off); walkGrid.add(W, o.x - 1, o.z - 1, o.x + 1, o.z + 1); } void p; } byEdge.set(e, pair); }
+// Anschlüsse: Ecke zum Nachbarweg, Überweg zur anderen Straßenseite
+export const endPt = (W, k, o = 0) => onEdge(W.e, k ? W.b : W.a, W.s * (W.off + o));
+for (const n of nodes) { if (n.ring === undefined) continue; const ends = []; for (const e of n.e) { const p = byEdge.get(e); if (!p) continue; const k = e.a === n ? 0 : 1; for (const s of [1, -1]) { const q = endPt(p[s], k), t = Math.atan2(q.x - n.x, q.z - n.z); ends.push({ W: p[s], k, t, e }); } } ends.sort((a, b) => a.t - b.t); for (let i = 0; i < ends.length; i++) { const A = ends[i], C = ends[(i + 1) % ends.length]; if (A === C) continue; if (A.e === C.e) { A.W.x[A.k].push({ W: C.W, k: C.k, z: n }); C.W.x[C.k].push({ W: A.W, k: A.k, z: n }); } else { A.W.x[A.k].push({ W: C.W, k: C.k }); C.W.x[C.k].push({ W: A.W, k: A.k }); } } }
+export const walkAt = (W, s, o = 0) => onEdge(W.e, clamp(s, W.a, W.b), W.s * (W.off + o));
+export function nearWalk(x, z, R = 60) { let b = null, bd = R; const seen = new Set(); walkGrid.each(x - R, z - R, x + R, z + R, W => { if (seen.has(W)) return; seen.add(W); const n = Math.ceil((W.b - W.a) / 9); for (let i = 0; i <= n; i++) { const s = lerp(W.a, W.b, i / n), p = walkAt(W, s), d = Math.max(0, hyp(p.x - x, p.z - z) - W.w); if (d < bd) { bd = d; b = { W, s, d }; } } }); if (b) { let lo = b.s - 5, hi = b.s + 5; for (let i = 0; i < 8; i++) { const m1 = lerp(lo, hi, 0.4), m2 = lerp(lo, hi, 0.6), p = walkAt(b.W, m1), q = walkAt(b.W, m2); if (hyp(p.x - x, p.z - z) < hyp(q.x - x, q.z - z)) hi = m2; else lo = m1; } b.s = clamp((lo + hi) / 2, b.W.a, b.W.b); } return b; }
+// Fußgänger dürfen über die Straße, wenn die Autos dort Rot haben
+export const mayCross = (n, e, time) => !n.sig || signal(n, e.type === 'rad', time) === 0;

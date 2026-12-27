@@ -10,16 +10,17 @@ export function palette(o = {}) {
   if (!o.lip) c.lip = '#' + s.clone().lerp(t.set(0x8a2f2f), 0.32).multiplyScalar(0.86).getHexString(); if (!o.brow) c.brow = '#' + h.clone().multiplyScalar(0.7).getHexString(); if (!o.stubble) c.stubble = '#' + s.clone().lerp(h, c.beard ?? 0.16).getHexString();
   return PAL_KEYS.map((k, i) => { t.set(c[k]); return new THREE.Vector4(t.r, t.g, t.b, ROUGH[i]); });
 }
-export function personMaterial(pal) {
+export function personMaterial(pal, vm = false) {
   const m = new THREE.MeshPhysicalMaterial({ roughness: 0.7, sheen: 1, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.08, 0.08, 0.08), specularIntensity: 0.6 });
   m.userData.uPc = { value: pal };
   return patch(m, {
+    vm,
     key: 'person', uniforms: { uPc: m.userData.uPc },
     vPars: `attribute vec4 aMat; uniform vec4 uPc[${PN}]; flat varying int vM; varying vec4 vPal; varying float vAo; varying vec3 vBP; varying vec3 vBN;`,
     vMain: 'vM = int( aMat.x + 0.5 ); vPal = uPc[ vM ]; vAo = aMat.y / 255.0; vBP = position; vBN = normal;',
     fPars: /* glsl */`flat varying int vM; varying vec4 vPal; varying float vAo; varying vec3 vBP; varying vec3 vBN;
 float triN( float s, int ch ) { vec3 w = abs( vBN ); w /= w.x + w.y + w.z; vec4 a = texture2D( uNoise, vBP.zy * s ) * w.x + texture2D( uNoise, vBP.xz * s ) * w.y + texture2D( uNoise, vBP.xy * s ) * w.z; return ch == 0 ? a.r : ch == 1 ? a.g : a.b; }`,
-    fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = mix( 0.25, 1.0, vAo ); float ccH = 0.5; bool ccSkin = vM == 0 || vM == 1 || vM == 16; bool ccHair = vM == 2 || vM == 14;
+    fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = mix( 0.3, 1.0, vAo ) * 1.4; float ccH = 0.5; bool ccSkin = vM == 0 || vM == 1 || vM == 16; bool ccHair = vM == 2 || vM == 14;
 if ( ccSkin ) { ccH = triN( 6.0, 2 ); float b = triN( 1.3, 0 ); diffuseColor.rgb *= 0.94 + 0.12 * ccH; diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.12, 0.86, 0.8 ), smoothstep( 0.45, 0.8, b ) * 0.55 ); diffuseColor.rgb *= mix( vec3( 0.8, 0.58, 0.52 ), vec3( 1.0 ), smoothstep( 0.0, 0.7, vAo ) ); }
 else if ( ccHair ) { vec3 w = pow( abs( vBN ), vec3( 3.0 ) ); w /= w.x + w.y + w.z; ccH = texture2D( uNoise, vec2( vBP.z * 5.0, vBP.y * 0.35 ) ).b * w.x + texture2D( uNoise, vec2( vBP.x * 5.0, vBP.z * 0.35 ) ).b * w.y + texture2D( uNoise, vec2( vBP.x * 5.0, vBP.y * 0.35 ) ).b * w.z; diffuseColor.rgb *= 0.62 + 0.8 * ccH; }
 else if ( vM == 6 || vM == 7 || vM == 8 || vM == 13 ) { ccH = triN( 9.0, 2 ); float wv = 0.5 + 0.5 * sin( ( vBP.y + vBP.x * 0.6 ) * 1400.0 ); diffuseColor.rgb *= ( 0.82 + 0.36 * ccH ) * ( vM == 8 ? 0.93 + 0.14 * wv : 1.0 ) * ( 0.9 + 0.25 * triN( 1.1, 0 ) ); diffuseColor.rgb *= mix( 0.6, 1.0, vAo ); }`,
