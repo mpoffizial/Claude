@@ -96,7 +96,7 @@ void main() { vec2 uv = vUv; if ( uDrug > 0.0 ) uv += vec2( sin( uv.y * 9.0 + uT
       l.target.position.copy(pos); l.position.copy(pos).addScaledVector(dir, 700); l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true; }
   }
   render(dt) {
-    const r = this.r, q = this.q, c = this.cam, D = this.D; this.frame++; r.info.reset(); this.resize(); c.updateMatrixWorld();
+    const r = this.r, q = this.q, c = this.cam, D = this.D; this.frame++; r.info.reset(); this.resize(); c.updateMatrixWorld(); U.uPx.value = Math.tan(c.fov * 0.00872665) / this.h * (q.msaa ? 0.55 : 1);
     r.setRenderTarget(this.rt); r.autoClear = true; r.render(this.scene, c);
     if (this.vmOn) { const gl = r.getContext(), vc = this.vmCam; vc.position.copy(c.position); vc.quaternion.copy(c.quaternion); vc.updateMatrixWorld(); r.autoClear = false; const en = r.shadowMap.enabled; r.shadowMap.enabled = en; r.shadowMap.autoUpdate = false; gl.depthRange(0, 0.04); const bg = this.scene.background; r.render(this.scene, this.vmCam); gl.depthRange(0, 1); r.shadowMap.autoUpdate = true; r.autoClear = true; this.scene.background = bg; }
     D.tDepth.value = this.rt.depthTexture; const p = c.projectionMatrix.elements; D.uProj.value.set(1 / p[0], 1 / p[5], 0, 0); D.uNF.value.set(c.near, c.far); const F = this.mFinal.uniforms, g = this.grade;

@@ -30,13 +30,15 @@ export const beachK = a => max(sstep(-128, -112, a) * sstep(-62, -78, a), 0.7 * 
 export function coastD(x, z) { const dx = x - CX, dz = z - CZ, a = atan2(dx, -dz); return 1395 + 55 * vnoise(a * 2.2 + 4, 1.5) + 34 * vnoise(a * 6 + 9, 7.5) + 14 * vnoise(a * 17, 3.1) + 5 * vnoise(a * 45, 8.3) - hyp(dx, dz); }
 export function volcano(x, z) { const d = hyp(x - VOLC.x, z - VOLC.z); if (d > VOLC.R) return 0; const f = Math.pow(1 - d / VOLC.R, 1.55) * VOLC.H; const top = Math.pow(1 - VOLC.rim / VOLC.R, 1.55) * VOLC.H; return d < VOLC.rim ? top - 58 * (1 - Math.pow(d / VOLC.rim, 2.6)) : f; }
 export function natural(x, z) {
-  const c = coastD(x, z); if (c < 0) return max(-16, c * 0.16 - 0.4 - sstep(0, -8, c) * 0.6);
-  const a = atan2(x - CX, -(z - CZ)) / RAD, b = beachK(a), cliff = 9 + 9 * vnoise(a * 0.09, 5) + 5 * vnoise(a * 0.4, 2);
-  let h = lerp(cliff * sstep(-2, 26, c + 4 * vnoise(x * 0.06, z * 0.06)) + 0.02 * c, 0.4 + 0.045 * min(c, 90) + 0.05 * max(0, c - 70), b);
+  // Strände laufen flach ins Wasser, damit Wellen darauf ausrollen können; Felsküsten fallen steil ab
+  const c = coastD(x, z), a = atan2(x - CX, -(z - CZ)) / RAD, b = beachK(a), saum = b > 0 && abs(c) < 45 ? b * sstep(45, 20, abs(c)) * (0.08 * vnoise(x * 0.045, z * 0.045) + 0.04 * vnoise(x * 0.13, z * 0.13)) : 0;
+  if (c < 0) return max(-16, lerp(c * 0.16 - 0.4 - sstep(0, -8, c) * 0.6, c > -28 ? 0.055 * c : -1.54 + (c + 28) * 0.14, b) + saum);
+  const cliff = 9 + 9 * vnoise(a * 0.09, 5) + 5 * vnoise(a * 0.4, 2);
+  let h = lerp(cliff * sstep(-2, 26, c + 4 * vnoise(x * 0.06, z * 0.06)) + 0.02 * c, min(0.055 * c, 0.4 + 0.045 * min(c, 90) + 0.05 * max(0, c - 70)) + saum, b);
   const inl = sstep(70, 420, c); h += inl * (16 + 26 * fbm(x * 0.0032 + 7, z * 0.0032, 4) + 15 * ridge(x * 0.006, z * 0.006, 4)) + sstep(20, 90, c) * 2.2 * fbm(x * 0.022, z * 0.022, 3);
   const v = volcano(x, z), dv = hyp(x - VOLC.x, z - VOLC.z); if (v > 0) h = h * lerp(0.25, 1, sstep(VOLC.R * 0.35, VOLC.R, dv)) + v + (dv > VOLC.rim + 12 ? 9 * (ridge(atan2(x - VOLC.x, z - VOLC.z) * 5.5, dv * 0.004, 3) - 0.6) * sstep(VOLC.R, VOLC.R * 0.5, dv) : 0);
   const [u, w] = airLocal(x, z), q = max(abs(u) - AIR.hw, abs(w) - AIR.hl); if (q < 75) h = lerp(AIR.y, h, sstep(4, 75, q));
-  return max(h, 0.3 * sstep(0, 6, c));
+  return max(h, 0.3 * sstep(0, 6, c) * (1 - b));
 }
 export function base(x, z) { // Gelände vor dem Straßenbau
   const [r, t] = polar(x, z), at = abs(t);

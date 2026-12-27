@@ -1,5 +1,6 @@
 // Gelände in Kacheln mit Detailstufen, Untergrund-Material (Basalt, schwarzer Sand, Gras, Asche, Wald, Weinfelder)
 import * as THREE from 'three';
+import { BRAND_GLSL } from './brandung.js';
 import { FL_GLSL, uFl } from '../render/flaechen.js';
 import { std, U } from '../render/mat.js';
 import { GRID, T, polar, BAY, CITY_R, ALAND, coastD, beachK, VOLC, CX, CZ, AIR, airPt } from './layout.js';
@@ -12,6 +13,7 @@ export function biome(x, z, h, slope) { // [Sand, Asche, Wald, Feld]
   const dx = x - 740, dz = z + 1110, field = sstep(300, 250, Math.hypot(dx * 0.95, dz * 0.85)) * (1 - ash) * sstep(0.42, 0.3, slope);
   return [clamp(sand), clamp(ash), clamp(forest * (1 - field) * (1 - sand)), field];
 }
+export const uRauh = { value: 1 };
 export class Terrain {
   constructor(scene) {
     this.group = new THREE.Group(); scene.add(this.group); this.chunks = []; this.bio = new Uint8Array(GRID.nx * GRID.nz * 4); const { x0, z0, c, nx, nz } = GRID, H = T.H, V = T.V, I = [];
@@ -36,13 +38,13 @@ export class Terrain {
 const [rx0, rz0] = airPt(0, -290), [rx1, rz1] = airPt(0, 290);
 export function terrainMaterial() {
   return std({ roughness: 0.95 }, {
-    key: 'terrain', wet: true, uniforms: { uRun: { value: new THREE.Vector4(rx0, rz0, rx1, rz1) }, ...uFl },
+    key: 'terrain', wet: true, uniforms: { uRun: { value: new THREE.Vector4(rx0, rz0, rx1, rz1) }, uRauh, ...uFl },
     vPars: 'attribute vec4 aB; varying vec4 vB; varying vec3 vN0;', vMain: 'vB = aB; vN0 = normal;',
-    fPars: FL_GLSL + /* glsl */`varying vec4 vB; varying vec3 vN0; uniform vec4 uRun; vec3 gNw;
+    fPars: FL_GLSL + /* glsl */`varying vec4 vB; varying vec3 vN0; uniform vec4 uRun; uniform float uRauh; vec3 gNw;${BRAND_GLSL}
 float gL( vec3 c ) { return dot( c, vec3( 0.25, 0.65, 0.1 ) ); }`,
     fColor: /* glsl */`vec2 gp = vWPos.xz; vec3 gn = normalize( vN0 ); float sl = 1.0 - gn.y; vec4 na = texture2D( uNoise, gp * 0.0041 ), nb = texture2D( uNoise, gp * 0.027 ), nc = texture2D( uNoise, gp * 0.19 ); float n1 = na.r, n2 = nb.g, n3 = nc.b, n4 = texture2D( uNoise, gp * 0.67 ).b; float gd = length( vWPos - cameraPosition ); vec3 dX = dFdx( vWPos ), dY = dFdy( vWPos ); vec2 gx = dX.xz, gy = dY.xz;
 float fern = smoothstep( 35.0, 150.0, gd ), kr = smoothstep( 0.44, 0.56, nb.r ), tk = smoothstep( 0.35, 0.68, n1 * 0.7 + n2 * 0.3 );
-float rk = smoothstep( 0.15, 0.3, sl + ( n2 - 0.5 ) * 0.16 ); vec3 gc = vec3( 0.0 ); vec2 gt = vec2( 0.0 ); float gr1 = 0.95, go = 1.0, wR = rk * ( 1.0 - vB.y * 0.35 ), wS = vB.x * ( 1.0 - rk * 0.75 ), wetS = smoothstep( 1.1 + 0.5 * n2, 0.25, vWPos.y );
+float rk = smoothstep( 0.15, 0.3, sl + ( n2 - 0.5 ) * 0.16 ); vec3 gc = vec3( 0.0 ); vec2 gt = vec2( 0.0 ); float gr1 = 0.95, go = 1.0, wR = rk * ( 1.0 - vB.y * 0.35 ), wS = vB.x * ( 1.0 - rk * 0.75 ), wetS = smoothstep( 0.42 + 0.4 * n2, 0.2, vWPos.y ), film = 0.0; if ( vB.x > 0.01 && vWPos.y < 0.5 && vWPos.y > -0.5 ) film = smoothstep( -0.035, 0.02, brFilm( brU( 0.0, gp, uTime ) ) * brK( gp, uTime, sqrt( sl * 2.0 ), uRauh ) - vWPos.y ) * vB.x;
 // Wiese: grüner Rasen bis trockenes Gras, in der Ferne das Luftbild mit Büschen
 if ( vB.z < 0.99 ) { Fl g = flR( F_RASEN, gp / M_RASEN, gx / M_RASEN, gy / M_RASEN, kr ); float tr = clamp( tk * 1.15, 0.0, 1.0 ); if ( tr > 0.01 ) g = flMix( g, flR( F_WIESE, gp / M_WIESE, gx / M_WIESE, gy / M_WIESE, kr ), tr * 0.88 ); vec3 c = g.c * mix( vec3( 0.72, 0.88, 0.8 ), vec3( 0.80, 0.90, 0.78 ), tr ); float bl = smoothstep( 0.60, 0.74, n2 + ( n4 - 0.5 ) * 0.25 ); if ( bl > 0.01 ) { Fl w = flX( F_WALDBODEN, gp / M_WALDBODEN, gx / M_WALDBODEN, gy / M_WALDBODEN ); w.c *= vec3( 0.50, 0.48, 0.48 ); g.c = c; g = flMix( g, w, bl * 0.8 ); c = g.c; }
  Fl h = flR( F_HANG, gp / M_HANG, gx / M_HANG, gy / M_HANG, kr ); c = mix( c, c * mix( vec3( 1.0 ), clamp( h.c / vec3( 0.121, 0.087, 0.021 ), 0.3, 2.4 ), 0.55 ), mix( 0.35, 1.0, fern ) ); g.n = mix( g.n, h.n * 1.3, fern * 0.8 ); gc = c * ( 0.80 + 0.38 * n3 ); gt = g.n; gr1 = g.r; go = g.o; }
@@ -56,13 +58,13 @@ if ( wR > 0.01 ) { vec3 w3 = pow( abs( gn ), vec3( 3.0 ) ); w3 /= w3.x + w3.y + 
  if ( w3.x > 0.04 ) { Fl f = flR( F_FELS, pp.zy, px.zy, py.zy, kr ); c += f.c * w3.x; nr += vec3( 0.0, f.n.y, f.n.x ) * w3.x; o += f.o * w3.x; ro += f.r * w3.x; } if ( w3.z > 0.04 ) { Fl f = flR( F_FELS, pp.xy, px.xy, py.xy, kr ); c += f.c * w3.z; nr += vec3( f.n.x, f.n.y, 0.0 ) * w3.z; o += f.o * w3.z; ro += f.r * w3.z; } if ( w3.y > 0.04 ) { Fl f = flR( F_MOOSFELS, pp.xz, px.xz, py.xz, kr ); c += f.c * w3.y; nr += vec3( f.n.x, 0.0, f.n.y ) * w3.y; o += f.o * w3.y; ro += f.r * w3.y; }
  float st = texture2D( uNoise, vec2( ( gp.x + gp.y ) * 0.006, vWPos.y * 0.075 ) ).g; c = mix( c, vec3( gL( c ) ), 0.55 ) * mix( vec3( 0.38, 0.38, 0.40 ), vec3( 0.86, 0.78, 0.70 ), st ) * ( 0.8 + 0.4 * n3 ); c = mix( c, c * vec3( 0.9, 0.62, 0.52 ), vB.y * 0.7 ); gc = mix( gc, c, wR ); nt = mix( nt, nr * 1.25, wR ); go = mix( go, o, wR ); gr1 = mix( gr1, ro, wR ); }
 // schwarzer Lavasand
-if ( wS > 0.01 ) { Fl s = flR( F_SAND, gp / M_SAND, gx / M_SAND, gy / M_SAND, kr ); vec3 c = vec3( gL( s.c ) / 0.47 ) * mix( vec3( 0.050, 0.047, 0.047 ), vec3( 0.075, 0.066, 0.058 ), smoothstep( 0.4, 0.7, n2 ) ) * ( 0.85 + 0.3 * n4 ); gc = mix( gc, c, wS ); nt = mix( nt, vec3( s.n.x, 0.0, s.n.y ) * ( 1.0 - 0.7 * wetS ), wS ); gr1 = mix( gr1, 0.92, wS ); go = mix( go, 1.0, wS * 0.6 ); }
+if ( wS > 0.01 ) { Fl s = flR( F_SAND, gp / M_SAND, gx / M_SAND, gy / M_SAND, kr ); vec3 c = vec3( gL( s.c ) / 0.47 ) * mix( vec3( 0.050, 0.047, 0.047 ), vec3( 0.075, 0.066, 0.058 ), smoothstep( 0.4, 0.7, n2 ) ) * ( 0.85 + 0.3 * n4 ); gc = mix( gc, c, wS ); nt = mix( nt, vec3( s.n.x, 0.0, s.n.y ) * ( 1.0 - 0.55 * wetS ) * ( 1.0 - 0.85 * film ), wS ); gr1 = mix( gr1, 0.92, wS ); go = mix( go, 1.0, wS * 0.6 ); }
 gc *= mix( 1.0, 0.5, wetS * vB.x ); float asp = 0.0;
 { vec2 ba = uRun.zw - uRun.xy; float L = length( ba ); vec2 dr = ba / L, pa = gp - uRun.xy; float s = dot( pa, dr ), u = dot( pa, vec2( dr.y, - dr.x ) ); if ( s > -4.0 && s < L + 4.0 && abs( u ) < 76.0 ) { float aa = max( fwidth( u ), 0.02 ), rw = 1.0 - smoothstep( 14.0, 14.0 + aa * 2.0, abs( u ) ); float tw = 1.0 - smoothstep( 6.0, 6.1 + aa, abs( u + 48.0 ) ); tw = max( tw, ( 1.0 - smoothstep( 6.0, 6.1 + aa, min( abs( s - 60.0 ), abs( s - L + 60.0 ) ) ) ) * step( -48.0, u ) * step( u, 0.0 ) );
 	float ap = step( -76.0, u ) * step( u, -48.0 ) * smoothstep( 150.0, 151.0, s ) * smoothstep( 430.0, 429.0, s ); Fl af = flR( F_ALTASPHALT, gp / M_ALTASPHALT, gx / M_ALTASPHALT, gy / M_ALTASPHALT, kr ), bf = flX( F_BETON, gp / M_BETON, gx / M_BETON, gy / M_BETON ); vec3 as = af.c * ( 0.55 + 0.4 * n3 ); float k = max( max( rw, tw ), ap ); asp = k; nt = mix( nt, vec3( af.n.x, 0.0, af.n.y ), k ); gr1 = mix( gr1, af.r, k ); go = mix( go, af.o, k ); gc = mix( gc, mix( as, bf.c * ( 0.62 + 0.2 * n3 ), ap * ( 1.0 - tw ) ), k ); if ( k > 0.5 ) { rk = 0.0; row = 0.0; }
 	float ln = ( 1.0 - smoothstep( 0.45, 0.45 + aa, abs( u ) ) ) * step( 0.45, fract( s / 40.0 ) ) * step( 60.0, s ) * step( s, L - 60.0 ); ln = max( ln, ( 1.0 - smoothstep( 0.3, 0.3 + aa, abs( abs( u ) - 13.0 ) ) ) ); float th = step( 8.0, min( s, L - s ) ) * step( min( s, L - s ), 36.0 ) * step( abs( u ), 12.0 ) * step( 0.5, fract( u / 3.0 ) ); ln = max( ln, th ) * rw; ln = max( ln, ( 1.0 - smoothstep( 0.12, 0.12 + aa, abs( u + 48.0 ) ) ) * tw * 0.8 ); gc = mix( gc, vec3( 0.55 ), ln * ( 0.6 + 0.5 * n3 ) ); } }
 diffuseColor.rgb = gc; ccAO = go; gNw = nt; ccWetK = 0.55 + 0.3 * ( 1.0 - rk );`,
-    fRough: 'roughnessFactor = mix( clamp( gr1, 0.5, 1.0 ), 0.32, wetS * vB.x );',
+    fRough: 'roughnessFactor = mix( mix( clamp( gr1, 0.5, 1.0 ), 0.42, wetS * vB.x ), 0.07, film );',
     fNormal: /* glsl */`{ vec3 nw = normalize( gn + ( gNw - gn * dot( gNw, gn ) ) * mix( 1.15, 1.6, fern ) ); normal = normalize( ( viewMatrix * vec4( nw, 0.0 ) ).xyz ); }`,
     fEmis: /* glsl */`{ float lv = smoothstep( ${ (VOLC.H * 0.62).toFixed(1) }, ${ (VOLC.H * 0.52).toFixed(1) }, vWPos.y ) * smoothstep( ${(VOLC.rim * 0.86).toFixed(1)}, ${(VOLC.rim * 0.5).toFixed(1)}, distance( gp, vec2( ${VOLC.x.toFixed(1)}, ${VOLC.z.toFixed(1)} ) ) ); if ( lv > 0.0 ) { vec2 q = gp * 0.03 + vec2( uTime * 0.004, 0.0 ); float w = texture2D( uNoise, q ).a, w2 = texture2D( uNoise, q * 2.3 + uTime * 0.003 ).r; float cr = smoothstep( 0.2, 0.75, w * 0.8 + ( w2 - 0.5 ) * 0.7 ); totalEmissiveRadiance += mix( vec3( 0.25, 0.012, 0.0 ), vec3( 9.0, 1.9, 0.16 ), cr * cr ) * lv; } }`,
   });

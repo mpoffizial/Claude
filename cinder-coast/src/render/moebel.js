@@ -41,7 +41,7 @@ export class Moebel {
   }
   // Zeichenliste eines Durchgangs: Zellen, dann einzelne Möbel gegen Sichtkegel und Reichweite prüfen
   liste(net, cam, schatten, haupt) {
-    const e = (haupt || cam).matrixWorld.elements, X = e[12], Y = e[13], Z = e[14], ma = cam.layers.mask, ist = schatten ? 2 : ma & 1 ? 0 : ma & 8 ? 3 : 1, fov = (haupt || cam).fov || 60, zoom = Math.min(1, Math.tan(fov * 0.00872665) / 0.55), kas = schatten ? cam.userData.cascade || 0 : 0; _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _f.setFromProjectionMatrix(_m); const pl = _f.planes, S = net._multiDrawStarts, C = net._multiDrawCounts, id = net._indirectTexture.image.data, gl = net.glas, L = this.L; let n = 0;
+    const e = (haupt || cam).matrixWorld.elements, X = e[12], Y = e[13], Z = e[14], ma = cam.layers.mask, ist = schatten ? 2 : ma & 1 ? 0 : ma & 8 ? 3 : 1, fov = Math.abs((haupt || cam).fov || 60), zoom = Math.min(1, Math.tan(fov * 0.00872665) / 0.55), kas = schatten ? cam.userData.cascade || 0 : 0; _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _f.setFromProjectionMatrix(_m); const pl = _f.planes, S = net._multiDrawStarts, C = net._multiDrawCounts, id = net._indirectTexture.image.data, gl = net.glas, L = this.L; let n = 0;
     // Mindestgröße und Reichweite je Durchgang: Spiegelsonde und Wasser nur Großes, ferne Schatten nur Hohes
     const rMin = ist === 3 ? 0.7 : ist === 1 ? 1.1 : ist === 2 ? [0, 0.35, 2, 4][kas] : 0, wMax = ist === 3 ? 90 : ist === 1 ? 260 : ist === 2 ? [46, 190, 700, 900][kas] : 1e9, weit = this.k;
     for (const c of this.zl) {

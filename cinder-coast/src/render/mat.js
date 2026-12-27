@@ -8,7 +8,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogSun: { value: new THREE.Color(1, 0.8, 0.6) }, uFogP: { value: new THREE.Vector3(0.00022, 0.0045, 1) },
   uNoise: { value: null }, uProbe: { value: null }, uProbeP: { value: new THREE.Vector4(0, 0, 0, 0) }, uProbeB: { value: new THREE.Vector3(0, 30, 7) }, // Spiegelkarte: Mitte + Stärke, Bodenhöhe, gedachter Wandabstand, Stufen
-  uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 }, uWoD: { value: new THREE.Vector4(0, 0, 0.6, 0) }, uWoE: { value: 6 }, // Wolkenschatten: Zug x/z, Schwelle, Stärke; Kantenschärfe
+  uPx: { value: 0.0008 }, uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 }, uWoD: { value: new THREE.Vector4(0, 0, 0.6, 0) }, uWoE: { value: 6 }, // Wolkenschatten: Zug x/z, Schwelle, Stärke; Kantenschärfe
   // bewegliche Lichtquellen (Mündungsfeuer, Explosionen, Blaulicht) und Scheinwerferkegel
   uPLp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   uSLp: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uSLd: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -1, 0, 0.8)) }, uSLc: { value: Array.from({ length: 3 }, () => new THREE.Vector3()) },
@@ -87,10 +87,13 @@ vec3 ccFog( vec3 col, vec3 wp ) {
 	return mix( col, mix( uFogCol, uFogSun, s ) , clamp( f, 0.0, 1.0 ) );
 }
 vec3 ccLamp( vec3 wp, vec3 wn ) {
+	if ( uNight < 0.004 ) return vec3( 0.0 );
 	vec2 uv = ( wp.xz - uLampRect.xy ) * uLampRect.zw;
 	if ( uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ) return vec3( 0.0 );
-	vec4 t = texture2D( uLampMap, uv + wn.xz * uLampRect.zw * 2.8 ); float h = wp.y - t.a;
-	return t.rgb * ( ( smoothstep( 13.0, 2.0, h ) + 0.09 * smoothstep( 44.0, 5.0, h ) ) * step( -4.0, h ) * ( 0.55 + 0.45 * wn.y ) * uNight * uLampGain );
+	vec4 t = textureLod( uLampMap, uv + wn.xz * uLampRect.zw * 2.8, 0.0 ); float h = wp.y - t.a;
+	// entfernte Laternen strahlen flach ein und treffen vor allem senkrechte Flächen
+	vec3 w = textureLod( uLampMap, uv + wn.xz * uLampRect.zw * 11.0, 3.4 ).rgb * ( 0.10 + 0.9 * ( 1.0 - abs( wn.y ) ) ) * smoothstep( 9.0, 2.5, h );
+	return ( t.rgb * ( smoothstep( 13.0, 2.0, h ) + 0.09 * smoothstep( 44.0, 5.0, h ) ) * ( 0.55 + 0.45 * wn.y ) + w ) * ( step( -4.0, h ) * uNight * uLampGain );
 }
 `;
 
@@ -130,7 +133,7 @@ vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMat
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat ccAO = 1.0; float ccWetK = 1.0;\n${h.fColor || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${h.fRough || ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal || ''}\nvec3 ccN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );${h.wet ? WET : ''}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 ccL = ccLamp( vWPos, ccN ) + ccDyn( vWPos, ccN ); totalEmissiveRadiance += diffuseColor.rgb * ccL * ( 1.0 - 0.7 * metalnessFactor );\n${h.fEmis || ''}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 ccL = ccLamp( vWPos, ccN ) + ccDyn( vWPos, ccN ); totalEmissiveRadiance += diffuseColor.rgb * ccL * ( ( 1.0 - 0.7 * metalnessFactor ) * ${h.lampe || '1.0'} );\n${h.fEmis || ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${h.fMat || ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= ccAO; reflectedLight.indirectSpecular *= ccAO;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= ccAO;\n#endif`)
       .replace('#include <opaque_fragment>', `${h.fEnd || ''}\n#include <opaque_fragment>`)
