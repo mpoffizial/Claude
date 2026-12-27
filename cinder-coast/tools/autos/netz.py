@@ -186,9 +186,9 @@ def einfach(q, ziel, fehler=0.001, wn=0.05, wg=0.02, rw=0.22, zelle=None, L=4.6)
             f *= 1.35
         T = T2
     vm, vb = q.vm, q.vb; r = Netz(q.V, q.N, T, vm[T[:, 0]], q.G, vb[T[:, 0]]); o = sauber(r); o.fehler = err; return o
-def verdeckung(q, extra=None, n=48, weit=0.9, boden=True, seed=1, fein=False): # Umgebungsverdeckung je Punkt mit Embree
+def verdeckung(q, extra=None, n=48, weit=0.9, boden=True, seed=1, fein=False, mitte=False, klar=(1, 26, 38), hell=(4, 5, 6, 10, 15, 35, 39), fuge=9): # Umgebungsverdeckung je Punkt mit Embree
     from embreex import rtcore_scene as rs; from embreex.mesh_construction import TriangleMesh
-    licht = lambda k: ~np.isin(k.m, (1, 26, 38)); B = [q.V[q.T[licht(q)]]] + ([extra.V[extra.T[licht(extra)]]] if extra is not None else []) # Glas lässt Licht durch
+    licht = lambda k: ~np.isin(k.m, klar); B = [q.V[q.T[licht(q)]]] + ([extra.V[extra.T[licht(extra)]]] if extra is not None else []) # Glas lässt Licht durch
     if boden: B.append(np.array([[[-9, 0, -9], [9, 0, 9], [9, 0, -9]], [[-9, 0, -9], [-9, 0, 9], [9, 0, 9]]], float))
     sc = rs.EmbreeScene(); TriangleMesh(sc, np.vstack(B).astype(np.float32)); rg = np.random.default_rng(seed); k = np.arange(n) + 0.5; ph = np.pi * (1 + 5 ** 0.5) * k; cz = np.sqrt(1 - k / n); L = np.stack([np.cos(ph) * np.sqrt(k / n), np.sin(ph) * np.sqrt(k / n), cz], 1)
     def rechne(O, N):
@@ -197,15 +197,19 @@ def verdeckung(q, extra=None, n=48, weit=0.9, boden=True, seed=1, fein=False): #
         return ao / n, nah / n
     N = q.N; C = q.V[q.T].mean(1); of = np.zeros((len(N), 3)); za = np.zeros(len(N)) # Messpunkt leicht ins Innere der angrenzenden Dreiecke rücken, sonst verdunkeln Kanten ganze Flächen
     for j in range(3): e = C - q.V[q.T[:, j]]; e *= np.minimum(1, 0.03 / np.maximum(np.linalg.norm(e, axis=1), 1e-9))[:, None]; np.add.at(of, q.T[:, j], e); np.add.at(za, q.T[:, j], 1)
-    ao, nah = rechne(q.V + of / np.maximum(za, 1)[:, None], N); zu = (nah > 0.5) & (q.vb != 2) & (q.vm != 9)
+    ao, nah = rechne(q.V + of / np.maximum(za, 1)[:, None], N); zu = (nah > 0.5) & (q.vb != 2) & (q.vm != fuge)
+    if mitte and zu.any(): # große Tafeln, deren Ecken unter Rahmen liegen: Mittelpunkte der angrenzenden Dreiecke zählen
+        f = np.where(zu[q.T].any(1))[0]; aoF, zF = rechne(C[f], norm(N[q.T[f]].sum(1))); g = zF < 0.5; w = np.linalg.norm(np.cross(q.V[q.T[f, 1]] - q.V[q.T[f, 0]], q.V[q.T[f, 2]] - q.V[q.T[f, 0]]), axis=1) * g; su = np.zeros(len(N)); an = np.zeros(len(N))
+        for j in range(3): np.add.at(su, q.T[f, j], aoF * w); np.add.at(an, q.T[f, j], w)
+        j = zu & (an > 1e-9); ao[j] = su[j] / an[j]; zu &= ~j
     if zu.any(): # unter anderen Teilen verborgene Punkte bekommen den Wert ihrer sichtbaren Nachbarn, sonst laufen dunkle Streifen in die Fläche
         E = np.vstack([q.T[:, [0, 1]], q.T[:, [1, 2]], q.T[:, [2, 0]]]); E = np.vstack([E, E[:, ::-1]]); gut = ~zu
         for _ in range(10):
             k = gut[E[:, 0]] & ~gut[E[:, 1]]
             if not k.any(): break
             su = np.bincount(E[k, 1], ao[E[k, 0]], len(ao)); an = np.bincount(E[k, 1], minlength=len(ao)); j = an > 0; ao[j] = su[j] / an[j]; gut |= j
-    if fein: q, ao = feiner(q, ao, rechne)
-    ao = np.where(np.isin(q.vm, (4, 5, 6, 10, 15, 35, 39)), np.maximum(ao, 0.62), ao); return (q, ao) if fein else ao
+    if fein: q, ao = feiner(q, ao, rechne, **(fein if isinstance(fein, dict) else {}))
+    ao = np.where(np.isin(q.vm, hell), np.maximum(ao, 0.62), ao); return (q, ao) if fein else ao
 def feiner(q, ao, rechne, runden=4, lang=0.05, stufe=0.08): # lange Kanten teilen, deren Mitte anders verschattet ist als das Mittel der Enden
     for ru in range(runden):
         T = q.T; E = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); n = len(q.V); lo, hi = E.min(1), E.max(1); key, inv = np.unique(lo * n + hi, return_inverse=True); a, b = key // n, key % n; L = np.linalg.norm(q.V[a] - q.V[b], axis=1); M = (q.V[a] + q.V[b]) / 2; N = norm(q.N[a] + q.N[b]); k = np.where(L > lang)[0]
