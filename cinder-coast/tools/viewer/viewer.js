@@ -3,7 +3,7 @@ import { U } from '../../src/render/mat.js';
 import { Sky, sunTransmit, skyColor } from '../../src/world/sky.js';
 import { noiseTexture } from '../../src/render/textures.js';
 import { decode, toGeometry } from '../../src/render/models.js';
-import { carMaterial, carInstanced } from '../../src/render/carMaterial.js';
+import { carMaterial, carInstanced, GLAS } from '../../src/render/carMaterial.js';
 import { std } from '../../src/render/mat.js';
 import { personMaterial, palette } from '../../src/render/personMaterial.js';
 import { weaponMaterial } from '../../src/render/weaponMaterial.js';
@@ -26,7 +26,7 @@ const grp = new THREE.Group(); scene.add(grp);
 window.V = {
   THREE, scene, cam, grp, r, setSun, U, decode, toGeometry, std, personMaterial, palette, weaponMaterial,
   car(m, o = {}) {
-    const d = decode(m), body = carInstanced(toGeometry(d, v => v !== 1), carMaterial(), 1), glass = carInstanced(toGeometry(d, v => v === 1), carMaterial({ glass: true }), 1);
+    const d = decode(m), body = carInstanced(toGeometry(d, v => !GLAS(v)), carMaterial(), 1), glass = carInstanced(toGeometry(d, GLAS), carMaterial({ glass: true }), 1);
     for (const im of [body, glass]) { im.count = 1; im.setMatrixAt(0, new THREE.Matrix4().makeRotationY(o.yaw || 0).setPosition(o.x || 0, 0, o.z || 0)); const a = im.geometry.attributes; a.iCol.setXYZ(0, ...(o.col || [0.35, 0.02, 0.02])); a.iCol2.setXYZ(0, ...(o.col2 || [0.02, 0.02, 0.02])); a.iState.setXYZW(0, o.light || 0, o.brake || 0, 0, 0); a.iState2.setXYZW(0, o.dirt || 0, 0, o.liv || 0, o.siren || 0); grp.add(im); }
     body.castShadow = true; body.receiveShadow = true; glass.renderOrder = 2;
     if (o.wh) { const wd = decode(o.wh), n = o.wheels.length, wi = carInstanced(toGeometry(wd), carMaterial(), n); wi.count = n; wi.castShadow = wi.receiveShadow = true; const q = new THREE.Object3D(); o.wheels.forEach(([x, y, z, R, w = 1], i) => { q.position.set((o.x || 0) + x, y, (o.z || 0) + z); q.rotation.set(0.3 * i, x < 0 ? Math.PI : 0, 0, 'YXZ'); q.scale.set(w, R / 0.335, R / 0.335); q.updateMatrix(); wi.setMatrixAt(i, q.matrix); wi.geometry.attributes.iCol.setXYZ(i, 1, 1, 1); }); grp.add(wi); }
