@@ -38,6 +38,20 @@ def scans():
     scan('rinde', p('bark_brown_02', 'bark_brown_02_diff'), p('bark_brown_02', 'bark_brown_02_nor'), p('bark_brown_02', 'bark_brown_02_rough'), p('bark_brown_02', 'bark_brown_02_ao'), 1.2, disp=p('bark_brown_02', 'bark_brown_02_disp'), q=(72, 56))
     scan('dielen', p('brown_planks_04', 'brown_planks_04_diff'), p('brown_planks_04', 'brown_planks_04_nor'), p('brown_planks_04', 'brown_planks_04_rough'), p('brown_planks_04', 'brown_planks_04_ao'), 2, q=(74, 62))
     a = lambda d, t: QUELLE + f'/{d}_2K-JPG/{d}_2K_{t}.jpg'; scan('holz', a('Wood027', 'Color'), a('Wood027', 'Normal'), a('Wood027', 'Roughness'), None, 1.6, q=(74, 62), grau=.86, mittel=.5)
+# Palmenstamm: quer laufende Blattnarben mit feinen Längsrissen
+def palmrinde():
+    m = 1.2; x, y = gitter(); n = 15; b = rauschen(601, 2.2, 1, 10) * .010 + rauschen(602, 1.6, 8, 60, streck=(1, .35)) * .0022; v = (y + b) * n; k = np.floor(v) % n; f = v - np.floor(v); r = rnd(603); dz = r.normal(0, .12, n); f = np.clip(f + dz[k.astype(int)] * f * (1 - f) * 2, 0, 1)
+    fl = rauschen(604, 1.2, 30, 900, streck=(1, .06)); rs = rauschen(605, 1.5, 6, 260, streck=(1, .10)); riss = st(1.35, 2.3, rs) * st(.05, .25, f); prof = st(0, .10, f) * (1 - .55 * st(.55, 1, f)); h = prof * .006 + fl * .00035 - riss * .0035 + rauschen(606, 1.6, 20, 500) * .0004
+    t = r.normal(0, 1, n)[k.astype(int)]; c = lin(0x9c9180) * (1 + .10 * t + .13 * rauschen(607, 1.8, 2, 40))[..., None]; c = c * (1 + .13 * fl)[..., None]; w = st(.4, 1.6, rauschen(608, 1.9, 3, 60)); c = c + (lin(0xbdb5a4) - c) * (w * .45)[..., None]; g = st(.9, 2.0, rauschen(609, 1.9, 2, 40)); c = c + (lin(0x6f7355) - c) * (g * .4)[..., None]; d = np.maximum(1 - st(0, .13, f), riss * .9); c = c + (lin(0x3b3228) - c) * (d * .82)[..., None]; sichere('palmrinde', c, h, m, .9, flach=True, q=(72, 56))
+# Dattelpalme: rautenförmige Stümpfe der alten Wedel, dazwischen Fasern
+def dattelrinde():
+    m = 1.6; x, y = gitter(); nx, ny = 10, 14; b1, b2 = rauschen(621, 2.2, 2, 14) * .006, rauschen(622, 2.2, 2, 14) * .006; u = (x + b1) * nx; v = (y + b2) * ny; a = u + v * .5; b = u - v * .5; ia, ib = np.floor(a), np.floor(b); fa, fb = a - ia, b - ib; r = rnd(623); T = r.normal(0, 1, (64, 64)); q = T[(ia % 24).astype(int), (ib % 24).astype(int)]
+    # Raute kachelt: a, b laufen beim Umlauf um ganze Zahlen weiter
+    Z = np.random.default_rng(5).normal(0, 1, (nx, ny)); mx = np.floor((ia + ib) / 2 + .5).astype(int) % nx; my = (ia - ib).astype(int) % ny; q = Z[mx, my]; e = np.minimum(np.minimum(fa, 1 - fa), np.minimum(fb, 1 - fb)); auf = fa - fb; fas = rauschen(624, 1.1, 40, 1000, streck=(1, .07)); sl = rauschen(625, 1.3, 20, 700, streck=(.12, 1)); st1 = st(.05, .20, e + .02 * fas); h = st1 * (.030 + .006 * q) - st1 * (.5 - (fa + 1 - fb) / 2) * .035 + fas * .0009 + sl * .0006 * st1
+    c0 = lin(0x8f755a) * (1 + .16 * q + .14 * sl)[..., None]; c0 = c0 + (lin(0xb8a084) - c0) * (st(.3, 1.8, rauschen(626, 1.8, 6, 200)) * .5)[..., None]; c1 = lin(0x4a3625) * (1 + .4 * fas)[..., None]; c = c1 + (c0 - c1) * st1[..., None]; sichere('dattelrinde', np.maximum(c, .004), h, m, .92, flach=True, q=(70, 54))
+# Hecke aus der Pflanzenwerkstatt (tools/pflanzen/atlas.py rechne hecke)
+def hecke():
+    d = np.load(os.environ['AUS_PF'] + 'hecke.npz'); f = d['f'].astype(np.float32); o = d['o'].astype(np.float32); a = d['a'].astype(np.float32); t = st(0, 1, o) * a; c = f * (.08 + .92 * t)[..., None] + lin(0x141a0c) * (1 - a)[..., None] * .5; n = d['n'].astype(np.float32); n[a < .5] = (0, 0, 1); sichere('hecke', c, np.zeros_like(a), 1.0, .62, ao=np.clip(.35 + .65 * t, 0, 1), n=n, q=(76, 66), alpha=t)
 if __name__ == '__main__':
     A = sys.argv[1:] or ['rasen', 'wiese', 'scans']
     for a in A: globals()[a]()

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { bildQuelle } from '../game/leute.js';
 // Name -> Kachelgröße in Metern; die Reihenfolge bestimmt die Lage im Texturfeld
-export const FLN = { asphalt: 2, platten: 3.2, mosaik: 1.28, basalt: 1.6, beton: 3, kies: 1.5, sand: 2.4, bitumen: 2, putz: 2.4, putzalt: 3.2, ziegel: 1.95, naturstein: 3.2, dachziegel: 1.92, blech: 2, stoff: 0.6, fliesen: 1.12, granit: 1.2, rasen: 1.2, wiese: 1.8, waldboden: 2.4, hang: 12, fels: 3, moosfels: 4, rinde: 1.2, dielen: 2, holz: 1.6, altasphalt: 4 };
+export const FLN = { asphalt: 2, platten: 3.2, mosaik: 1.28, basalt: 1.6, beton: 3, kies: 1.5, sand: 2.4, bitumen: 2, putz: 2.4, putzalt: 3.2, ziegel: 1.95, naturstein: 3.2, dachziegel: 1.92, blech: 2, stoff: 0.6, fliesen: 1.12, granit: 1.2, rasen: 1.2, wiese: 1.8, waldboden: 2.4, hang: 12, fels: 3, moosfels: 4, rinde: 1.2, dielen: 2, holz: 1.6, altasphalt: 4, palmrinde: 1.2, dattelrinde: 1.6, hecke: 1 };
 const NAMEN = Object.keys(FLN), weiss = (c, srgb) => { const t = new THREE.DataArrayTexture(new Uint8Array(NAMEN.length * 4).map((_, i) => c[i % 4]), 1, 1, NAMEN.length); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 export const uFl = { tFa: { value: null }, tFn: { value: null } };
 export async function ladeFlaechen(eng, q, onP) {

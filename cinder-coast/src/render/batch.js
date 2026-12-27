@@ -1,5 +1,6 @@
 // Sammelt viele kleine Körper zu einem Netz je Zelle (Farbe, Rauheit, Metall, Leuchten je Punkt)
 import * as THREE from 'three';
+import { FL_GLSL, uFl } from './flaechen.js';
 import { std } from './mat.js';
 const _c = new THREE.Color();
 export class Batch {
@@ -30,9 +31,11 @@ export class Batch {
 }
 let pm = null;
 export function batchMaterial() {
-  return pm || (pm = std({ roughness: 0.7 }, { key: 'batch', wet: true, vPars: 'attribute vec4 aC; attribute vec4 aS; varying vec4 vC; varying vec4 vS;', vMain: 'vC = aC; vS = aS;', fPars: 'varying vec4 vC; varying vec4 vS;',
-    fColor: `diffuseColor.rgb *= vC.rgb * vC.rgb; ccAO = vC.a; float bn = texture2D( uNoise, vWPos.xz * 0.31 + vWPos.y * 0.27 ).b * 0.6 + texture2D( uNoise, vec2( vWPos.x + vWPos.z, vWPos.y ) * 0.09 ).g * 0.4; if ( vS.a < 0.05 ) diffuseColor.rgb *= 0.78 + 0.44 * bn; ccWetK = 0.6;`,
-    fRough: 'roughnessFactor = clamp( vS.x + ( bn - 0.5 ) * 0.22, 0.05, 1.0 ); metalnessFactor = vS.y;', fEmis: 'totalEmissiveRadiance += vC.rgb * vC.rgb * ( vS.z * uNight * 9.0 + vS.w * 3.0 );' }));
+  return pm || (pm = std({ roughness: 0.7 }, { key: 'batch', wet: true, uniforms: uFl, vPars: 'attribute vec4 aC; attribute vec4 aS; varying vec4 vC; varying vec4 vS; varying vec3 vNw;', vMain: 'vC = aC; vS = aS; vNw = normal;', fPars: FL_GLSL + 'varying vec4 vC; varying vec4 vS; varying vec3 vNw; vec3 bNt = vec3( 0.0 ); float bL( vec3 c ) { return dot( c, vec3( 0.25, 0.65, 0.1 ) ); }',
+    fColor: /* glsl */`diffuseColor.rgb *= vC.rgb * vC.rgb; ccAO = vC.a; float bn = texture2D( uNoise, vWPos.xz * 0.31 + vWPos.y * 0.27 ).b * 0.6 + texture2D( uNoise, vec2( vWPos.x + vWPos.z, vWPos.y ) * 0.09 ).g * 0.4, bR = vS.x, bM = vS.y; vec3 dX = dFdx( vWPos ), dY = dFdy( vWPos ), an = abs( normalize( vNw ) );
+if ( max( vS.z, vS.a ) < 0.05 && bR > 0.24 ) { bool me = bM > 0.22; float L = me ? F_BLECH : bR > 0.6 ? F_PUTZ : - 1.0, M = me ? 1.6 : 1.8; if ( L > - 0.5 ) { Fl f; if ( an.y > max( an.x, an.z ) ) { f = flX( L, vWPos.xz / M, dX.xz / M, dY.xz / M ); bNt = vec3( f.n.x, 0.0, f.n.y ); } else if ( an.x > an.z ) { f = flX( L, vWPos.zy / M, dX.zy / M, dY.zy / M ); bNt = vec3( 0.0, f.n.y, f.n.x ); } else { f = flX( L, vWPos.xy / M, dX.xy / M, dY.xy / M ); bNt = vec3( f.n.xy, 0.0 ); }
+ if ( me ) { float ro = ( 1.0 - f.a ) * smoothstep( 0.45, 0.7, bn ); diffuseColor.rgb = mix( diffuseColor.rgb * mix( 1.0, bL( f.c ) / 0.579, 0.6 ), vec3( 0.13, 0.055, 0.025 ), ro * 0.75 ); bR = mix( clamp( bR + ( f.r - 0.5 ) * 0.35, 0.06, 1.0 ), 0.93, ro ); bM *= 1.0 - ro; bNt *= 0.45 + ro * 0.6; } else { diffuseColor.rgb *= mix( 1.0, bL( f.c ) / 0.612, 0.85 ); bR = clamp( bR * 0.6 + f.r * 0.4, 0.05, 1.0 ); bNt *= 0.6; } ccAO *= f.o; } diffuseColor.rgb *= 0.80 + 0.40 * bn; } ccWetK = 0.6;`,
+    fRough: 'roughnessFactor = clamp( bR, 0.05, 1.0 ); metalnessFactor = bM;', fNormal: 'if ( dot( bNt, bNt ) > 0.0 ) normal = normalize( normal + ( viewMatrix * vec4( bNt, 0.0 ) ).xyz );', fEmis: 'totalEmissiveRadiance += vC.rgb * vC.rgb * ( vS.z * uNight * 9.0 + vS.w * 3.0 );' }));
 }
 // Zellenraster: sammelt Teile nach Ort, mit Sichtweite je Ebene
 export class Cells {
