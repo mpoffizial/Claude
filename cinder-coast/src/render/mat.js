@@ -1,0 +1,136 @@
+// Gemeinsame Shader-Erweiterungen für alle beleuchteten Materialien:
+// Schattenkaskaden, Laternenlicht aus einer Karte, Nässe, Höhennebel mit Sonnenstreuung.
+import * as THREE from 'three';
+
+export const U = {
+  uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0.3) },
+  uLampMap: { value: null }, uLampRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uLampGain: { value: 1 },
+  uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
+  uFogCol: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogSun: { value: new THREE.Color(1, 0.8, 0.6) }, uFogP: { value: new THREE.Vector3(0.00022, 0.0045, 1) },
+  uNoise: { value: null }, uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 },
+  // bewegliche Lichtquellen (Mündungsfeuer, Explosionen, Blaulicht) und Scheinwerferkegel
+  uPLp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
+  uSLp: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uSLd: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -1, 0, 0.8)) }, uSLc: { value: Array.from({ length: 3 }, () => new THREE.Vector3()) },
+};
+
+// --- Schatten: Licht 0 beleuchtet, Lichter 1..n liefern nur weitere Kaskaden derselben Sonne --------------
+const C = THREE.ShaderChunk;
+{
+  const src = C.lights_fragment_begin, a = src.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), b = src.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
+  if (a < 0 || b < 0) throw new Error('three.js: Lichtblock nicht gefunden');
+  C.lights_fragment_begin = src.slice(0, a) + /* glsl */`
+#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+	getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+	directLight.color *= ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) > 0.0 ) ? ccShadow() : 1.0;
+	#endif
+	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#endif
+` + src.slice(b);
+  const cas = (i, last) => `
+		{ vec4 sc = vDirectionalShadowCoord[ ${i} ]; vec2 q = abs( sc.xy * 2.0 - 1.0 ); float m = max( q.x, q.y );
+		if ( m < 1.0 && left > 0.0 ) { float w = left * ( 1.0 - smoothstep( ${last ? '0.8' : '0.86'}, 0.98, m ) );
+			s += w * getShadow( directionalShadowMap[ ${i} ], directionalLightShadows[ ${i} ].shadowMapSize, directionalLightShadows[ ${i} ].shadowIntensity, directionalLightShadows[ ${i} ].shadowBias, directionalLightShadows[ ${i} ].shadowRadius, sc ); left -= w; } }`;
+  C.shadowmap_pars_fragment += /* glsl */`
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+	float ccShadow() {
+		float s = 0.0, left = 1.0;
+		${cas(0)}
+		#if NUM_DIR_LIGHT_SHADOWS > 1
+		${cas(1)}
+		#endif
+		#if NUM_DIR_LIGHT_SHADOWS > 2
+		${cas(2, true)}
+		#endif
+		return s + max( left, 0.0 );
+	}
+#endif
+`;
+}
+
+export const GLSL_COMMON = /* glsl */`
+uniform float uTime, uNight, uWet, uRain, uLampGain, uLightning; uniform vec2 uWind;
+uniform sampler2D uLampMap; uniform vec4 uLampRect; uniform vec3 uSunDir, uSunCol, uFogCol, uFogSun, uFogP; uniform sampler2D uNoise;
+float hash1( float n ) { return fract( sin( n * 127.1 ) * 43758.5453 ); }
+float hash2( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+vec3 hash3( vec2 p ) { vec3 q = vec3( dot( p, vec2( 127.1, 311.7 ) ), dot( p, vec2( 269.5, 183.3 ) ), dot( p, vec2( 419.2, 371.9 ) ) ); return fract( sin( q ) * 43758.5453 ); }
+vec3 ccFog( vec3 col, vec3 wp ) {
+	vec3 d = wp - cameraPosition; float dist = length( d ); vec3 v = d / max( dist, 1e-3 );
+	float k = uFogP.y * d.y; float h = abs( k ) > 1e-3 ? ( 1.0 - exp( - k ) ) / k : 1.0 - 0.5 * k;
+	float f = 1.0 - exp( - uFogP.x * dist * exp( - uFogP.y * max( cameraPosition.y, 0.0 ) ) * h * uFogP.z );
+	float s = pow( max( dot( v, uSunDir ), 0.0 ), 6.0 );
+	return mix( col, mix( uFogCol, uFogSun, s ) , clamp( f, 0.0, 1.0 ) );
+}
+vec3 ccLamp( vec3 wp, vec3 wn ) {
+	vec2 uv = ( wp.xz - uLampRect.xy ) * uLampRect.zw;
+	if ( uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ) return vec3( 0.0 );
+	vec4 t = texture2D( uLampMap, uv + wn.xz * uLampRect.zw * 1.5 ); float h = wp.y - t.a;
+	return t.rgb * ( smoothstep( 13.0, 2.0, h ) * step( -4.0, h ) * ( 0.55 + 0.45 * wn.y ) * uNight * uLampGain );
+}
+`;
+
+const DYN = /* glsl */`
+uniform vec4 uPLp[6]; uniform vec3 uPLc[6]; uniform vec4 uSLp[3], uSLd[3]; uniform vec3 uSLc[3];
+vec3 ccDyn( vec3 wp, vec3 wn ) {
+	vec3 s = vec3( 0.0 );
+	for ( int i = 0; i < 6; i ++ ) { vec3 d = uPLp[ i ].xyz - wp; float q = dot( d, d ), R = uPLp[ i ].w; if ( q < R * R ) { float a = 1.0 - q / ( R * R ); s += uPLc[ i ] * a * a / ( 1.0 + q * 0.35 ) * max( dot( wn, d ) / sqrt( q + 1e-4 ) * 0.75 + 0.25, 0.0 ); } }
+	for ( int i = 0; i < 3; i ++ ) { vec3 d = wp - uSLp[ i ].xyz; float l = length( d ), R = uSLp[ i ].w; if ( l < R ) { vec3 v = d / max( l, 1e-3 ); float c = dot( v, uSLd[ i ].xyz ), k = smoothstep( uSLd[ i ].w, mix( uSLd[ i ].w, 1.0, 0.55 ), c ); if ( k > 0.0 ) { float a = 1.0 - l / R; s += uSLc[ i ] * k * a * a / ( 1.0 + l * l * 0.004 ) * max( - dot( wn, v ) * 0.8 + 0.2, 0.0 ); } } }
+	return s;
+}`;
+let uid = 0;
+// Hängt gemeinsame und eigene Shader-Bausteine an ein Material. h: {uniforms, vPars, vNormal, vMain, vWorld, fPars, fColor, fRough, fNormal, fEmis, fMat, fEnd, wet, defines}
+export function patch(mat, h = {}) {
+  const key = h.key || 'cc' + uid++;
+  if (h.defines) mat.defines = { ...(mat.defines || {}), ...h.defines };
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U, h.uniforms || {});
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nuniform float uTime; uniform vec2 uWind;\n${h.vPars || ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${h.vNormal || ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${h.vMain || ''}`)
+      .replace('#include <project_vertex>', /* glsl */`
+vec4 ccW = vec4( transformed, 1.0 );
+#ifdef USE_BATCHING
+ccW = batchingMatrix * ccW;
+#endif
+#ifdef USE_INSTANCING
+ccW = instanceMatrix * ccW;
+#endif
+ccW = modelMatrix * ccW;
+${h.vWorld || ''}
+vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <worldpos_vertex>', '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = ccW;\n#endif');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${DYN}\n${h.fPars || ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat ccAO = 1.0; float ccWetK = 1.0;\n${h.fColor || ''}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${h.fRough || ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal || ''}\nvec3 ccN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );${h.wet ? WET : ''}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 ccL = ccLamp( vWPos, ccN ) + ccDyn( vWPos, ccN ); totalEmissiveRadiance += diffuseColor.rgb * ccL * ( 1.0 - 0.7 * metalnessFactor );\n${h.fEmis || ''}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${h.fMat || ''}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= ccAO; reflectedLight.indirectSpecular *= ccAO;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= ccAO;\n#endif`)
+      .replace('#include <opaque_fragment>', `${h.fEnd || ''}\n#include <opaque_fragment>`)
+      .replace('#include <fog_fragment>', h.noFog ? '' : 'gl_FragColor.rgb = ccFog( gl_FragColor.rgb, vWPos );');
+  };
+  mat.customProgramCacheKey = () => key + (h.wet ? 'w' : '');
+  return mat;
+}
+// Nässe: nach oben zeigende Flächen werden dunkler und glatter, mit Pfützen aus Rauschen
+const WET = /* glsl */`
+if ( uWet > 0.001 ) {
+	float up = smoothstep( 0.35, 0.9, ccN.y ) * ccWetK;
+	float pn = texture2D( uNoise, vWPos.xz * 0.021 ).r * 0.65 + texture2D( uNoise, vWPos.xz * 0.11 ).g * 0.35;
+	float pud = smoothstep( 0.62 - 0.2 * uWet, 0.74 - 0.2 * uWet, pn ) * up * uWet;
+	diffuseColor.rgb *= 1.0 - 0.42 * uWet * mix( 0.35, 1.0, up );
+	roughnessFactor = mix( roughnessFactor, mix( 0.36, 0.06, pud ), uWet * mix( 0.3, 1.0, up ) );
+	#ifdef CC_RIPPLES
+	if ( uRain > 0.01 && pud > 0.05 ) {
+		vec2 rp = vWPos.xz * 3.0, ri = floor( rp ), rf = fract( rp ) - 0.5; float rh = hash2( ri ); float rt = fract( uTime * 1.3 + rh );
+		vec2 ro = rf - ( vec2( hash2( ri + 7.1 ), hash2( ri + 3.7 ) ) - 0.5 ) * 0.5; float rd = length( ro );
+		float rw = sin( ( rd - rt * 0.45 ) * 45.0 ) * smoothstep( 0.1, 0.0, abs( rd - rt * 0.45 ) ) * ( 1.0 - rt );
+		normal = normalize( normal + ( viewMatrix * vec4( ro.x, 0.0, ro.y, 0.0 ) ).xyz * rw * 2.2 * uRain * pud );
+	}
+	#endif
+	normal = normalize( mix( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, pud * 0.85 ) );
+}`;
+
+export const std = (o = {}, h = {}) => patch(new THREE.MeshStandardMaterial(o), h);

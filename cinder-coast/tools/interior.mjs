@@ -1,0 +1,19 @@
+// Innenraum und Anbauteile: Sitz, Armaturenbrett, Lenkrad, Blaulichtbalken, Taxischild
+import { M } from './carkit.mjs';
+import { surfaceNets, project, cut, finish, simplify, merge, mirrorX } from './mesher.mjs';
+import { box, box2, smin, smax, cylZ, cone, ellipsoid, torusX } from './sdf.mjs';
+const { abs, max, min, hypot: hyp } = Math, sq = v => v * v;
+const T = {
+  seat: { c: 0.016, n: 900, b: [[-0.32, -0.05, -0.55], [0.32, 1.0, 0.4]], f: (x, y, z) => { const b = z + 0.22 * (y - 0.3); let d = box(x, y, z, 0, 0.17 + 0.12 * max(0, z) + 0.3 * sq(max(0, abs(x) - 0.14)), 0.05, 0.25, 0.075, 0.26, 0.06); d = smin(d, box(x, y, b - 0.35 * sq(x), 0, 0.46, -0.25, 0.24 - 0.12 * max(0, y - 0.5), 0.32, 0.055, 0.05), 0.05); d = min(d, box(x, y, b, 0, 0.87, -0.27, 0.12, 0.08, 0.045, 0.04)); return min(d, cone(abs(x), y, b, 0.05, 0.75, -0.26, 0.05, 0.85, -0.26, 0.009, 0.009)); }, m: (x, y, z) => (abs(abs(x) - 0.17) < 0.012 ? M.chrome : M.interior), cuts: [(x) => abs(abs(x) - 0.17) - 0.006], mm: (x) => (abs(abs(x) - 0.17) < 0.006 ? M.trim : M.interior) },
+  dash: { c: 0.018, n: 1500, b: [[-0.86, 0.3, -0.42], [0.86, 1.1, 0.5]], f: (x, y, z) => { let d = box(x, y, z + 0.3 * (y - 0.8), 0, 0.78, 0.14, 0.8, 0.13, 0.22, 0.08); d = smin(d, box(x, y, z, 0.36, 0.915, 0.02, 0.2, 0.04, 0.12, 0.035), 0.05); d = smin(d, box(x, y, z + 0.4 * (y - 0.6), 0, 0.55, -0.02, 0.13, 0.22, 0.14, 0.05), 0.06); d = min(d, box(x, y, z, 0, 0.42, -0.2, 0.1, 0.12, 0.35, 0.04)); d = min(d, box(x, y, z + 0.2 * (y - 0.9), 0, 0.93, -0.1, 0.13, 0.075, 0.012, 0.01)); return max(d, -box(x, y, z, 0.36, 0.86, -0.12, 0.15, 0.05, 0.07, 0.02)); },
+    cuts: [(x, y, z) => box2(x, y, 0, 0.93, 0.12, 0.065, 0.008), (x, y, z) => abs(y - 0.8) - 0.006, (x, y, z) => box2(abs(x), y, 0.62, 0.83, 0.07, 0.028, 0.01), (x, y, z) => box2(x, y, 0.36, 0.86, 0.15, 0.05, 0.02)],
+    mm: (x, y, z, nx, ny, nz) => { if (nz < -0.5 && box2(x, y, 0, 0.93, 0.12, 0.065, 0.008) < 0 && z < -0.09) return M.housing; if (box2(x, y, 0.36, 0.86, 0.15, 0.05, 0.02) < 0.001 && z > -0.2 && nz < -0.3) return M.dark; if (abs(y - 0.8) < 0.006 && nz < -0.3) return M.chrome; if (box2(abs(x), y, 0.62, 0.83, 0.07, 0.028, 0.01) < 0 && nz < 0) return M.dark; return M.interior; } },
+  lenkrad: { c: 0.009, n: 1100, b: [[-0.21, -0.21, -0.05], [0.21, 0.21, 0.09]], f: (x, y, z) => { const r = hyp(x, y); let d = hyp(r - 0.18, z) - 0.0155; d = min(d, box(x, y, z, 0, 0, 0.025, 0.06, 0.05, 0.022, 0.018)); d = min(d, max(box(x, y, z - 0.02 + r * 0.1, 0, 0.0, 0, 0.18, 0.016, 0.009, 0.006)), max(box(x, y, z - 0.02 + r * 0.1, 0, -0.1, 0, 0.02, 0.09, 0.009, 0.006))); return min(d, cone(x, y, z, 0, 0, 0.03, 0, 0, 0.08, 0.03, 0.03)); }, cuts: [(x, y) => hyp(x, y) - 0.02], mm: (x, y, z) => (hyp(x, y) < 0.02 && z < 0.02 ? M.chrome : hyp(x, y) < 0.155 && hyp(x, y) > 0.065 ? M.rim : M.interior) },
+  blaulicht: { c: 0.012, n: 700, b: [[-0.62, -0.03, -0.16], [0.62, 0.14, 0.16]], f: (x, y, z) => min(box(x, y, z, 0, 0.06, 0, 0.56, 0.05, 0.115, 0.03), box(abs(x), y, z, 0.42, 0.0, 0, 0.03, 0.03, 0.08, 0.01)), cuts: [x => abs(x) - 0.12, x => abs(abs(x) - 0.34) - 0.01, (x, y) => y - 0.025], mm: (x, y) => (y < 0.025 ? M.trim : abs(x) < 0.12 ? M.chrome : abs(abs(x) - 0.34) < 0.01 ? M.trim : M.blueLight) },
+  taxischild: { c: 0.01, n: 400, b: [[-0.26, -0.03, -0.1], [0.26, 0.17, 0.1]], f: (x, y, z) => box(x, y, z * (1 + 0.8 * max(0, y)), 0, 0.075, 0, 0.21, 0.065, 0.06, 0.025), cuts: [(x, y) => y - 0.022, (x, y) => box2(x, y, 0, 0.08, 0.17, 0.035, 0.01)], mm: (x, y, z, nx, ny, nz) => (y < 0.022 ? M.trim : abs(nz) > 0.6 && box2(x, y, 0, 0.08, 0.17, 0.035, 0.01) < 0 ? M.drl : M.paint) },
+};
+export function bakeOne(n, lod) {
+  const t = T[n], c = t.c * (lod ? 2 : 1), m = project(surfaceNets(t.f, t.b[0], t.b[1], c), t.f, c); for (const g of t.cuts || []) cut(m, g, t.f, c);
+  return simplify(finish(m, t.f, t.mm, c, { aoDist: [0.015, 0.04, 0.1] }), t.n, 0.01, 0.2);
+}
+export const INTERIOR = Object.keys(T);
