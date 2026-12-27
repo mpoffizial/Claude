@@ -2,7 +2,7 @@
 import { damp, clamp } from '../core/math.js';
 const Z = ['kiefer', 'laecheln', 'spitz', 'trauer', 'braueI', 'braueA', 'zorn', 'auf', 'kneif'];
 export const GEFUEHL = {
-  ruhig: {}, froh: { laecheln: 0.85, braueA: 0.2, kneif: 0.5 }, freundlich: { laecheln: 0.4, braueA: 0.12, kneif: 0.2 }, wuetend: { zorn: 1, trauer: 0.35, kneif: 0.7, spitz: 0.15 }, angst: { braueI: 1, braueA: 0.5, auf: 1, kiefer: 0.1, trauer: 0.4 }, staunen: { braueI: 0.8, braueA: 0.9, auf: 0.8, kiefer: 0.16 },
+  ruhig: { laecheln: 0.1, braueI: 0.2, braueA: 0.04 }, ernst: { zorn: 0.12 }, froh: { laecheln: 0.85, braueA: 0.2, kneif: 0.5 }, freundlich: { laecheln: 0.4, braueA: 0.12, kneif: 0.2 }, wuetend: { zorn: 1, trauer: 0.35, kneif: 0.7, spitz: 0.15 }, angst: { braueI: 1, braueA: 0.5, auf: 1, kiefer: 0.1, trauer: 0.4 }, staunen: { braueI: 0.8, braueA: 0.9, auf: 0.8, kiefer: 0.16 },
   traurig: { braueI: 0.8, trauer: 0.9, kneif: 0.2 }, konzentriert: { zorn: 0.45, kneif: 0.45 }, schmerz: { zorn: 0.8, braueI: 0.6, kneif: 1, kiefer: 0.12, laecheln: -0.2 }, spoettisch: { laecheln: 0.35, braueA: 0.6, kneif: 0.35 }, muede: { auf: -1, trauer: 0.2 }, anstrengung: { kiefer: 0.1, zorn: 0.35, kneif: 0.35 },
 };
 export class Mimik {

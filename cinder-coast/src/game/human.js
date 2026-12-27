@@ -101,7 +101,7 @@ export function airPose(P, vy, o) { const u = clamp(vy / 5, -1, 1), k = clamp(-v
 const wsum = (si, sw, i, f) => { let s = 0; for (let k = 0; k < 4; k++) if (f[si[i + k]]) s += sw[i + k]; return s; }, mk = L => { const a = new Uint8Array(NB); for (const i of L) a[i] = 1; return a; }, rg = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const KOPF = mk([3, 4, ...rg(57, 71)]), ARME = mk([...rg(6, 9), ...rg(11, 14), ...rg(23, 56)]);
 export const FILT = { noHead: (si, sw, i) => wsum(si, sw, i, KOPF) < 90, noArmsHead: (si, sw, i) => wsum(si, sw, i, KOPF) + wsum(si, sw, i, ARME) < 110 };
-const dummy = Array.from({ length: NB }, () => new THREE.Bone()), LEER = new THREE.BufferGeometry(); LEER.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)); LEER.setIndex([]);
+const dummy = Array.from({ length: NB }, () => new THREE.Bone()), LEER = new THREE.BufferGeometry(); LEER.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)); LEER.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0], 3)); LEER.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0], 2)); LEER.setIndex([]);
 class Skel extends THREE.Skeleton { constructor() { super(dummy); } update() {} } // Matrizen kommen direkt aus der Pose
 const SPH = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7);
 const stufe = (m, l) => { const b = m.userData.b, D = b.D, g = m.geometry; if (!D || g !== D.geo) return; const [o, n] = D.lods[Math.min(3, l)]; g.drawRange.start = o; g.drawRange.count = n; };

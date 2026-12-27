@@ -54,8 +54,9 @@ def szene(f): # ganzer Körper als Strahlhindernis
     return k['szene'][f]
 def binden(P, f):
     k = koerperdaten(); g0 = int(k['g0']); T = k['vp'][k['L0']]; X = k['VX'][f]; T = T[(T < g0).all(1)]; bi, bw, d = naechster(P, X, T); r = T[bi]; o = np.argsort(-bw, 1); r = np.take_along_axis(r, o, 1); w = np.take_along_axis(bw, o, 1); return r, w, P - (X[r] * w[:, :, None]).sum(1)
-def abdeckung(sz, f, weit): # je Körpereckpunkt: 0 = verdeckt, sonst Umgebungslicht 1…255
+def abdeckung(sz, f, weit, eigen=None): # je Körpereckpunkt: 0 = verdeckt, sonst Umgebungslicht 1…255
     k = koerperdaten(); X = k['VX'][f]; vp = k['vp']; Tb = np.concatenate([k['L0'], k['L4']]); N = normalen(X, vp[Tb]); D = halb(N, 26, .5).reshape(-1, 3); O = np.repeat(X + N * .005, 26, 0); Nr = np.repeat(N, 26, 0); t = np.minimum(np.minimum(sz.weit(O, D, weit), sz.weit(O - Nr * .06, D, weit)), sz.weit(O - Nr * .24, D, weit)); zu = (t < weit).reshape(-1, 26).mean(1) >= .955; zu |= sz.weit(X - N * .4, N, .42) < .42; # Stoff liegt unter der Haut: Haut würde durchstechen, also ausblenden
+    if eigen is not None: zu = eigen(X)
     ao = verdeckt([sz], X, N, 40, 1.8, .01); c = np.clip(np.round(ao * 255), 1, 255); c[zu] = 0; return c[vp].astype(np.uint8)
 def brustglatt(m, it=26): # Oberteile glatt über die Brust spannen, wie es echter Stoff tut
     X = VB[0][:NB]; q = (X[:, 0] > .35) & (X[:, 0] < 1.7) & (X[:, 1] > gelenke(VB[0])['spine02____head'][1]) & (X[:, 1] < gelenke(VB[0])['spine01____tail'][1] + .6); s = X[q][np.argmax(X[q][:, 2])]; t = m['tri']; n = len(m['pos']); import scipy.sparse as sp; a = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); wl = np.unique(np.round(m['pos'], 4), axis=0, return_inverse=True)[1].ravel(); ng = wl.max() + 1; a = wl[a]; A = sp.coo_matrix((np.ones(len(a) * 2), (np.r_[a[:, 0], a[:, 1]], np.r_[a[:, 1], a[:, 0]])), shape=(ng, ng)).tocsr(); A.data[:] = 1; D = np.maximum(np.asarray(A.sum(1)).ravel(), 1); p = np.zeros((ng, 3)); p[wl] = m['pos']; r = np.linalg.norm((np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], 1) - s) * [1, 1, .6], axis=1); mitte = np.clip((np.abs(p[:, 0]) - .12) / .4, 0, 1); w = np.clip((.85 - r) / .5, 0, 1); w = (w * w * (3 - 2 * w) * .5 * mitte)[:, None]
@@ -69,12 +70,13 @@ def rockgewichte(P, W, f, weit=1.): # Rockstoff folgt beiden Beinen weich statt 
     def st(a, b, v): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
     a = st(yh + .9, yh - 1.3, y); ue = st(yh + 1.3, yh + .5, y); h = np.array([np.abs(x[np.abs(y - q) < .35]).max() if (np.abs(y - q) < .35).any() else 1. for q in np.linspace(y.min(), yh + 1, 40)]); hb = np.interp(y, np.linspace(y.min(), yh + 1, 40), h); bx = np.maximum(.42 * hb, .7) * weit; l = st(-bx, bx, x); s = .5 * st(yk + 1., yk - 1.2, y); b = .93 * a
     N = np.zeros_like(W); N[:, KI['hips']] = 1 - b; N[:, KI['thighL']] = b * l * (1 - s); N[:, KI['thighR']] = b * (1 - l) * (1 - s); N[:, KI['shinL']] = b * l * s; N[:, KI['shinR']] = b * (1 - l) * s; return W * (1 - ue)[:, None] + N * ue[:, None]
-def fertig(id, m, tex, ziele=(4200, 1000, 300, 100), weit=1.3, art='stoff', saumbreite=.16, saumtiefe=.05, dichte=None, res=RES, ohne_saum=False, rauh=.8, extra=None, zone=None, rock=0, anker=None, offen=False, uw=.5):
+def fertig(id, m, tex, ziele=(4200, 1000, 300, 100), weit=1.3, art='stoff', saumbreite=.16, saumtiefe=.05, dichte=None, res=RES, ohne_saum=False, rauh=.8, extra=None, zone=None, rock=0, anker=None, offen=False, uw=.5, eigen=None, ao_min=None):
     f = m['sex']; os.makedirs(AUS + 'roh', exist_ok=True)
     if not ohne_saum: m = saum(m, saumbreite, saumtiefe)
     uv, rot, sc = packen(m, res=res, gew=dichte); alt = m['uv']; ti, ba = raster(uv, m['tu'], res); mk = ti >= 0; N = normalen(m['pos'], m['tri']); sz = Strahl(m['pos'], m['tri'])
     U = werte(ti, ba, m['tu'], alt); P = werte(ti, ba, m['tri'], m['pos']); NN = werte(ti, ba, m['tri'], N); R = np.zeros(ti.shape, bool); R[mk] = rot[m['tu'][ti[mk], 0]]
     ctx = dict(U=U, P=P, N=NN, R=R, mk=mk, ti=ti, ba=ba, m=m, sc=sc / res); alb, nor = tex(ctx); ha = min(512, res); t2, b2 = raster(uv, m['tu'], ha); ao = ao_bild(m, t2, b2, [szene(f), sz], N, ha); ao = fuellen(ao, t2 >= 0); ao = cv2.resize(weich(ao, .8), (res, res), interpolation=cv2.INTER_CUBIC)
+    if ao_min: ao = np.maximum(ao, fuellen(ao_min(P.reshape(-1, 3)).reshape(res, res).astype(np.float32) * mk, mk))
     alpha = None
     if alb.shape[2] == 4: alpha = fuellen(alb[:, :, 3], mk); alb = alb[:, :, :3]
     zo = np.ones(ti.shape, np.float32) if zone is None else np.asarray(zone(ctx, alb), np.float32); og = (np.abs(zo - .5) < 1e-4).astype(np.float32); og = np.maximum(og, ctx['or']) if 'or' in ctx else og; ln = np.where(alb <= .04045, alb / 12.92, ((np.maximum(alb, 0) + .055) / 1.055) ** 2.4) @ np.array([.3, .59, .11]); hz = [float(np.mean(ln[mk & w])) if (mk & w).any() else .5 for w in ((zo > .8) & (og < .5), (zo < .2) & (og < .5))]; alb = np.dstack([fuellen(alb, mk), fuellen((.75 * zo * (1 - og) + og).astype(np.float32), mk)]); # Alpha: 0 Zweitfarbe … 0,75 Hauptfarbe, 1 = Originalfarbe
@@ -82,9 +84,9 @@ def fertig(id, m, tex, ziele=(4200, 1000, 300, 100), weit=1.3, art='stoff', saum
     u = np.unique(np.concatenate([x.ravel() for x in g])); neu = np.full(len(src), -1); neu[u] = np.arange(len(u)); g = [neu[x] for x in g]
     for i in (1, 2, 3):
         if len(g[i]) > len(g[i - 1]): g[i] = g[i - 1]
-    src = src[u]; pos = pos[u]; r, w, off = binden(pos if anker is None else anker(pos, src, m), f); off = off if anker is None else pos - (koerperdaten()['VX'][f][r] * w[:, :, None]).sum(1); W = m['ex']['W'][src]; W = rockgewichte(pos, W, f) if rock else W; va = verdeckt([szene(f), sz], pos, N[src], 48, 1.6, .012); cov = [np.full(len(koerperdaten()['vp']), 255, np.uint8) if offen else abdeckung(sz, x, weit) if x == f else None for x in (0, 1)]
+    src = src[u]; pos = pos[u]; ak = pos if anker is None else anker(pos, src, m); r, w, off = (*ak, None) if isinstance(ak, tuple) else binden(ak, f); off = off if anker is None else pos - (koerperdaten()['VX'][f][r] * w[:, :, None]).sum(1); W = m['ex']['W'][src]; W = rockgewichte(pos, W, f) if rock else W; va = verdeckt([szene(f), sz], pos, N[src], 48, 1.6, .012); va = np.maximum(va, ao_min(pos)) if ao_min else va; cov = [np.full(len(koerperdaten()['vp']), 255, np.uint8) if offen else abdeckung(sz, x, weit, eigen) if x == f else None for x in (0, 1)]
     o = 1 - f; p2 = (koerperdaten()['VX'][o][r] * w[:, :, None]).sum(1) + off
-    if not offen: cov[o] = abdeckung(Strahl(p2, g[0]), o, weit)
+    if not offen: cov[o] = abdeckung(Strahl(p2, g[0]), o, weit, eigen)
     if rock: # Beine unter dem Rock: nur nahe am Saum sichtbar, darüber nie
         k = koerperdaten(); ys = pos[:, 1].min()
         for x in (0, 1): Y = k['VX'][x][:, 1][k['vp']]; X_ = np.abs(k['VX'][x][:, 0][k['vp']]); dy = (k['VX'][x][:int(k['g0']), 1].max() - k['VX'][f][:int(k['g0']), 1].max()) * .5; q = (Y > ys + dy + rock) & (Y < gelenke(VB[x])['upperleg01.L____head'][1] + .5) & (X_ < 2.4); cov[x][q] = 0
@@ -127,3 +129,14 @@ def eben(ton=.86, normal=None, k=1.0, zusatz=None): # glatter, einfärbbarer Sto
         if zusatz: a, n = zusatz(c, a, n)
         return a, n
     return t
+def inseln(c): # Bildinsel je Bildpunkt (zusammenhängende Teile der Abwicklung)
+    import scipy.sparse as sp; from scipy.sparse.csgraph import connected_components as cc; tu = c['m']['tu']; n = len(c['m']['uv']); a = np.concatenate([tu[:, [0, 1]], tu[:, [1, 2]]]); _, l = cc(sp.coo_matrix((np.ones(len(a)), (a[:, 0], a[:, 1])), shape=(n, n)), False); return np.where(c['mk'], l[tu[:, 0]][np.maximum(c['ti'], 0)], -1)
+def hemdteile(t): # weißes Hemd unter der Jacke nach Bildinseln erkennen, eingebackene Schatten glätten, Krawatte in Originalfarbe lassen
+    def g(c):
+        a, n = t(c); I = inseln(c); L = a @ L3; zo = np.ones(L.shape, np.float32); og = np.zeros(L.shape, np.float32)
+        for i in range(I.max() + 1):
+            q = I == i
+            if q.sum() < 30 or np.median(L[q]) < .45: continue
+            kr = q & (weich(((a[:, :, 2] - a[:, :, 0] > .05) & q).astype(np.float32), 5) > .12) & (np.abs(c['P'][:, :, 0]) < .45); hemd = q & ~kr; m = np.median(L[hemd]); v = m * .8 + np.clip(L, m * .72, 1) * .2; a[hemd] = np.clip(np.full(3, 1.) * v[hemd][:, None], 0, 1); zo[hemd] = 0; og[kr] = 1
+        c['zo'] = zo; c['or'] = og; return a, n
+    return g

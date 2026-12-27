@@ -6,7 +6,9 @@ def bau():
     vm, vf = koerper(MITTEL[1])[:NB], koerper(MITTEL[0])[:NB]; mid = (vm + vf) / 2; R = BA['regions']; W, _ = gewichte()
     T = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]); TU = np.concatenate([FU[:, [0, 1, 2]], FU[:, [0, 2, 3]]])
     # Füße stecken immer in Schuhen: unterhalb des Knöchels weglassen
-    keep = ~((R[T] == 9).all(1) & (V0[T][:, :, 1].max(1) < -7.45)); T, TU = T[keep], TU[keep]
+    # (der Fußrücken bleibt für offene Schuhe stehen, Zehen und Sohle fallen weg)
+    fu = (R[:NB] == 9) & (V0[:NB, 0] > 0); y0 = V0[:NB][fu][:, 1].min(); z0, z1 = V0[:NB][fu][:, 2].min(), V0[:NB][fu][:, 2].max(); c = V0[T].mean(1); rueck = (c[:, 1] > y0 + .14) & (c[:, 2] < z0 + .7 * (z1 - z0))
+    keep = ~((R[T] == 9).all(1) & (V0[T][:, :, 1].max(1) < -7.45) & ~rueck); T, TU = T[keep], TU[keep]
     m = teilen(mid, T, TU, UV); src, uv, tri = m['src'], m['uv'], m['tri']; pos = mid[src]; reg = R[src]; n = len(src)
     # Mundhöhle und Augenhöhlen erkennen: eigene Texturinseln
     inn = ((uv[:, 0] > .75) & (uv[:, 1] < .14)); aug = (uv[:, 0] < .16) & (uv[:, 1] > .54) & (uv[:, 1] < .64)
@@ -17,7 +19,7 @@ def bau():
     lock = zw(kopf, rest) | zw(hand, rest)
     def grp(s, ziel, **k): t = tri[s]; return t if ziel is None else simp(t, pos, uv, ziel, lock, 1e3, **k)
     kp = kopf & ~innen
-    L0 = np.concatenate([tri[kopf], grp(rest, 2600), grp(hand, 2400, nw=.12)])
+    L0 = np.concatenate([tri[kopf], grp(rest, 2900), grp(hand, 2400, nw=.12)])
     FP = np.concatenate([tri[hand], grp(rest & (reg[tri] == 5).any(1), None)])         # Ego-Ansicht: volle Hände und Unterarme
     L1 = np.concatenate([grp(kp, 1500), simp(tri[rest], pos, uv, 900, lock, 1e3), grp(hand, 560, nw=.05)])
     # ferne Stufen: ganzer Körper auf einmal, Kopf gestreckt gewichtet
