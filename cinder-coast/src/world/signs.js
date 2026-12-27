@@ -4,7 +4,7 @@ import { uAtlas } from '../render/parts.js';
 import { rng } from '../core/math.js';
 const X = '"Sofia Sans Extra Condensed", "Arial Narrow", sans-serif', W = '"Sofia Sans Semi Condensed", Verdana, sans-serif', SE = 'Georgia, "Times New Roman", serif', MO = '"Courier New", monospace', CU = '"Brush Script MT", "Segoe Script", cursive';
 // Text, Hintergrund, Schrift, Schriftart, Symbol
-const SHOPS = [
+export const SHOPS = [
   ['Café Enxofre', '#f3e9d2', '#3a2417', CU, 'cup'], ['Padaria Lua', '#1f2a2e', '#f2d9a0', SE, 'moon'], ['BASALTO BURGER', '#c2381f', '#fff3dc', X, 'burger'], ['Mar & Sal', '#0f5b66', '#f1f5ee', SE, 'fish'], ['Livraria Norte', '#33402f', '#efe6cf', SE, 'book'], ['Tinta Negra Tattoo', '#141312', '#e9e4da', MO, 'drop'], ['Bar Cinzeiro', '#2a1511', '#f0592a', X, 'glass'], ['Salon Welle', '#e8b9a8', '#40201c', W, 'comb'],
   ['MODA PASSATWIND', '#f4f1ea', '#1b1a19', X, ''], ['Farmácia Elmo', '#0d7a4d', '#ffffff', W, 'cross'], ['Surf Schuppen', '#f0c808', '#1a3a44', X, 'wave'], ['Vinho da Fajã', '#4a1524', '#ecd9b5', SE, 'glass'], ['ELETRO NOVA', '#1b2a80', '#dfe8ff', X, 'bolt'], ['Inselreisen Möwe', '#d9ecf0', '#0d4a58', W, 'bird'], ['Joia Obsidiana', '#16161a', '#c9b27a', SE, 'gem'], ['Mercado Faial', '#2f7d32', '#fff8df', X, 'leaf'],
   ['Gelato Nuvem', '#f7d7dd', '#9a2f4b', CU, 'ice'], ['Taverna do Farol', '#5a3a1c', '#f5e3b8', SE, 'light'], ['KIOSK 24', '#f2e205', '#1b1a19', X, ''], ['Peixaria Azul', '#1d4e89', '#e8f1f2', W, 'fish'], ['Foto Fósforo', '#e4572e', '#fdf6ec', X, 'eye'], ['WAFFEN KESSLER', '#1c1d1a', '#d8c41a', X, 'aim'], ['Faden & Form', '#e9e3d6', '#2c2a28', SE, 'thread'], ['Lapa Grill', '#8c1c13', '#ffe8b8', X, 'fire'],
