@@ -28,5 +28,5 @@ export class World {
     this.lamps = new LampMap(this.eng.r, this.terrain); yield ['Fertig', 1];
   }
   update(dt, cam) { const q = this.eng.q; partA2C(this.parts, q.msaa > 0); U.uFocus.value.copy(this.focus || cam.position); this.env.update(dt, cam); uSig.value = U.uTime.value; this.lamps.update(); this.terrain.update(cam.position, q.view); for (const c of this.cells) c.update(cam.position, q.view); tickLandmarks(dt, cam.position, this.env.night); this.veg?.update(cam.position, q.veg, this.eng); for (const f of this.tick) f(dt, cam); this.water.update(cam.position, U.uTime.value, this.env.keyPow); this.water.u.uAmb.value.copy(this.env.amb).multiplyScalar(0.9); }
-  preRender() { const f = this.focus || this.eng.cam.position, y = groundAt(f.x, f.z, f.y + 1), o = Math.max(0, f.y - y); this.spiegel.update(this.eng, this.sp.set(f.x, f.y + (o > 3 ? 0 : 1.5), f.z), y, this.water.force); this.water.reflect(this.eng, this.eng.q.water > 1 && this.eng.cam.position.y > 0.2); }
+  preRender(halb) { const f = this.focus || this.eng.cam.position, y = groundAt(f.x, f.z, f.y + 1), o = Math.max(0, f.y - y); if (!halb) this.spiegel.update(this.eng, this.sp.set(f.x, f.y + (o > 3 ? 0 : 1.5), f.z), y, this.water.force); this.water.reflect(this.eng, this.eng.q.water > 1 && this.eng.cam.position.y > 0.2); }
 }

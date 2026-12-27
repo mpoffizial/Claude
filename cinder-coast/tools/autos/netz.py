@@ -166,19 +166,65 @@ def drehung(a, w): c, s = np.cos(w), np.sin(w); return {'x': np.array([[1, 0, 0]
 def sauber(q, tol=1e-5): # Punkte je Material trennen, gleiche verschmelzen
     T = q.T; key = np.column_stack([np.round(q.V[T.ravel()] / tol).astype(np.int64), np.round(q.N[T.ravel()] * 200).astype(np.int64), np.round(q.G[T.ravel()] * 512).astype(np.int64), np.repeat(q.m, 3), np.repeat(q.b, 3)]); _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); v = T.ravel()[i]; T2 = inv.reshape(-1, 3); g = (T2[:, 0] != T2[:, 1]) & (T2[:, 1] != T2[:, 2]) & (T2[:, 0] != T2[:, 2]); r = Netz(q.V[v], q.N[v], T2[g], q.m[g], q.G[v], q.b[g]); r.vm = np.repeat(q.m, 3)[i]; r.vb = np.repeat(q.b, 3)[i]; return r
 GEWICHT = np.ones(64); GEWICHT[[2, 7, 9, 12, 16, 22, 25, 27, 28, 33, 34, 35, 37, 39]] = [0.35, 0.12, 0.05, 0.3, 0.25, 0.15, 0.4, 0.5, 0.2, 0.35, 0.35, 0.2, 0.3, 0.2]; GEWICHT[[3, 4, 5, 6, 10, 11, 14, 26, 31, 36]] = 0.5
-def einfach(q, ziel, fehler=0.001, wn=0.05, wg=0.02, rw=0.22): # vereinfachen mit Rücksicht auf Normalen, Materialgrenzen und Gruppen; Lackflächen genau, Verstecktes grob
-    q = sauber(q); I = q.T.astype(np.uint32).ravel(); D = np.zeros_like(I); g = GEWICHT[np.minimum(q.vm, 63)] * np.where(q.vb == 1, rw, 1.0); A = np.column_stack([q.N * g[:, None], q.G]).astype(np.float32); W = np.array([wn] * 3 + [wg] * 2, np.float32); V = q.V.astype(np.float32); e = np.zeros(1, np.float32)
-    k = mo.simplify_with_attributes(D, I, V, A, W, target_index_count=int(ziel) * 3, target_error=float(fehler), options=mo.SIMPLIFY_ERROR_ABSOLUTE, result_error=e); T = D[:k].reshape(-1, 3).astype(np.int64); r = Netz(q.V, q.N, T, q.vm[T[:, 0]], q.G, q.vb[T[:, 0]]); o = sauber(r); o.fehler = float(e[0]); return o
-def verdeckung(q, extra=None, n=48, weit=0.9, boden=True, seed=1): # Umgebungsverdeckung je Punkt mit Embree
+def einfach(q, ziel, fehler=0.001, wn=0.05, wg=0.02, rw=0.22, zelle=None, L=4.6): # vereinfachen mit Rücksicht auf Normalen, Materialgrenzen und Gruppen; Lackflächen genau, Verstecktes grob
+    # Der Vereinfacher rechnet mit 32 Bit und auf die Größe des Netzes bezogen: bei langen Wagen bliebe die Grenze sonst schon bei 1-2 mm hängen. Darum in kleinen Zellen (Ränder gesperrt, Raster je Runde versetzt).
+    q = sauber(q); g = GEWICHT[np.minimum(q.vm, 63)] * np.where(q.vb > 0, rw, 1.0); A = np.column_stack([q.N * g[:, None], q.G]).astype(np.float32); T = q.T.astype(np.int64); _, ort = np.unique(np.round(q.V * 1e5).astype(np.int64), axis=0, return_inverse=True); ort = ort.ravel(); no = ort.max() + 1
+    def teil(T, zu, ziel, fehler):
+        v, inv = np.unique(T, return_inverse=True); I = inv.ravel().astype(np.uint32); V = q.V[v]; m = V.mean(0); e = float(np.ptp(V, axis=0).max()); W = np.array([wn * L / max(e, 0.05)] * 3 + [wg * L / max(e, 0.05)] * 2, np.float32); D = np.zeros_like(I); er = np.zeros(1, np.float32)
+        k = mo.simplify_with_attributes(D, I, (V - m).astype(np.float32).copy(), A[v].copy(), W, vertex_lock=None if zu is None else zu[v].astype(np.uint8), target_index_count=int(ziel) * 3, target_error=float(fehler), options=mo.SIMPLIFY_ERROR_ABSOLUTE, result_error=er); return v[D[:k].reshape(-1, 3).astype(np.int64)], float(er[0])
+    sp = np.ptp(q.V, axis=0).max(); z = zelle or 0.85; err = 0; fu = np.zeros(no, bool); fu[ort[q.vb == 2]] = True; mi = np.full(no, 99); ma = np.full(no, -1); np.minimum.at(mi, ort, q.vm); np.maximum.at(ma, ort, q.vm); fu |= mi != ma; runden = [((0, 0, 0), fehler, 1), ((0.5, 0.5, 0.5), fehler, 1), ((0.25, 0.75, 0.3), fehler, 1)] + ([((0, 0.5, 0.2), fehler * 0.35, 0), ((0.6, 0, 0.7), fehler * 0.35, 0)] if fu.any() else [])
+    if sp > 1.6 * z:
+        for off, f, sperr in runden:
+            C = q.V[T].mean(1); c = np.floor((C - q.V.min(0)) / z + off).astype(np.int64); key = c[:, 0] * 4096 + c[:, 1] * 64 + c[:, 2] * 262144; _, c = np.unique(key, return_inverse=True); c = c.ravel(); lo = np.full(no, 1 << 30); hi = np.full(no, -1); o = ort[T]
+            for a in range(3): np.minimum.at(lo, o[:, a], c); np.maximum.at(hi, o[:, a], c)
+            zu = ((lo != hi) | (fu if sperr else False))[ort]; od = np.argsort(c, kind='stable'); gr = np.split(od, np.where(np.diff(c[od]))[0] + 1); R = [teil(T[k], zu, 1, f) for k in gr]; T = np.vstack([r[0] for r in R]); err = max(err, max(r[1] for r in R))
+    if len(T) > ziel or sp <= 1.6 * z:
+        f = fehler
+        for _ in range(6): # Obergrenze einhalten, notfalls mit etwas gröberer Grenze
+            T2, e = teil(T, None, ziel, f); err = max(err, e)
+            if len(T2) <= ziel * 1.05 or sp <= 1.6 * z: break
+            f *= 1.35
+        T = T2
+    vm, vb = q.vm, q.vb; r = Netz(q.V, q.N, T, vm[T[:, 0]], q.G, vb[T[:, 0]]); o = sauber(r); o.fehler = err; return o
+def verdeckung(q, extra=None, n=48, weit=0.9, boden=True, seed=1, fein=False): # Umgebungsverdeckung je Punkt mit Embree
     from embreex import rtcore_scene as rs; from embreex.mesh_construction import TriangleMesh
     licht = lambda k: ~np.isin(k.m, (1, 26, 38)); B = [q.V[q.T[licht(q)]]] + ([extra.V[extra.T[licht(extra)]]] if extra is not None else []) # Glas lässt Licht durch
     if boden: B.append(np.array([[[-9, 0, -9], [9, 0, 9], [9, 0, -9]], [[-9, 0, -9], [-9, 0, 9], [9, 0, 9]]], float))
     sc = rs.EmbreeScene(); TriangleMesh(sc, np.vstack(B).astype(np.float32)); rg = np.random.default_rng(seed); k = np.arange(n) + 0.5; ph = np.pi * (1 + 5 ** 0.5) * k; cz = np.sqrt(1 - k / n); L = np.stack([np.cos(ph) * np.sqrt(k / n), np.sin(ph) * np.sqrt(k / n), cz], 1)
-    N = q.N; h = np.where(np.abs(N[:, :1]) < 0.7, [[1., 0, 0]], [[0, 1., 0]]); t = norm(np.cross(N, h)); b = np.cross(N, t); ao = np.zeros(len(N)); C = q.V[q.T].mean(1); of = np.zeros((len(N), 3)); za = np.zeros(len(N)) # Messpunkt leicht ins Innere der angrenzenden Dreiecke rücken, sonst verdunkeln Kanten ganze Flächen
+    def rechne(O, N):
+        h = np.where(np.abs(N[:, :1]) < 0.7, [[1., 0, 0]], [[0, 1., 0]]); t = norm(np.cross(N, h)); b = np.cross(N, t); ao = np.zeros(len(N)); nah = np.zeros(len(N)); O = (O + N * 0.004).astype(np.float32)
+        for d in L: D = (t * d[0] + b * d[1] + N * d[2]).astype(np.float32); r = sc.run(O, D, query='DISTANCE'); ao += np.clip(r / weit, 0, 1) ** 0.7; nah += r < 0.012
+        return ao / n, nah / n
+    N = q.N; C = q.V[q.T].mean(1); of = np.zeros((len(N), 3)); za = np.zeros(len(N)) # Messpunkt leicht ins Innere der angrenzenden Dreiecke rücken, sonst verdunkeln Kanten ganze Flächen
     for j in range(3): e = C - q.V[q.T[:, j]]; e *= np.minimum(1, 0.03 / np.maximum(np.linalg.norm(e, axis=1), 1e-9))[:, None]; np.add.at(of, q.T[:, j], e); np.add.at(za, q.T[:, j], 1)
-    O = (q.V + of / np.maximum(za, 1)[:, None] + N * 0.004).astype(np.float32)
-    for d in L: D = (t * d[0] + b * d[1] + N * d[2]).astype(np.float32); r = sc.run(O, D, query='DISTANCE'); ao += np.clip(r / weit, 0, 1) ** 0.7
-    return ao / n
+    ao, nah = rechne(q.V + of / np.maximum(za, 1)[:, None], N); zu = (nah > 0.5) & (q.vb != 2) & (q.vm != 9)
+    if zu.any(): # unter anderen Teilen verborgene Punkte bekommen den Wert ihrer sichtbaren Nachbarn, sonst laufen dunkle Streifen in die Fläche
+        E = np.vstack([q.T[:, [0, 1]], q.T[:, [1, 2]], q.T[:, [2, 0]]]); E = np.vstack([E, E[:, ::-1]]); gut = ~zu
+        for _ in range(10):
+            k = gut[E[:, 0]] & ~gut[E[:, 1]]
+            if not k.any(): break
+            su = np.bincount(E[k, 1], ao[E[k, 0]], len(ao)); an = np.bincount(E[k, 1], minlength=len(ao)); j = an > 0; ao[j] = su[j] / an[j]; gut |= j
+    if fein: q, ao = feiner(q, ao, rechne)
+    ao = np.where(np.isin(q.vm, (4, 5, 6, 10, 15, 35, 39)), np.maximum(ao, 0.62), ao); return (q, ao) if fein else ao
+def feiner(q, ao, rechne, runden=4, lang=0.05, stufe=0.08): # lange Kanten teilen, deren Mitte anders verschattet ist als das Mittel der Enden
+    for ru in range(runden):
+        T = q.T; E = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); n = len(q.V); lo, hi = E.min(1), E.max(1); key, inv = np.unique(lo * n + hi, return_inverse=True); a, b = key // n, key % n; L = np.linalg.norm(q.V[a] - q.V[b], axis=1); M = (q.V[a] + q.V[b]) / 2; N = norm(q.N[a] + q.N[b]); k = np.where(L > lang)[0]
+        if not len(k): break
+        aoM, zM = rechne(M[k], N[k]); mi = (ao[a[k]] + ao[b[k]]) / 2; aoM = np.where(zM > 0.5, mi, aoM); teil = np.zeros(len(key), bool); teil[k] = (np.abs(aoM - mi) > stufe) | ((ru < 2) & (L[k] > 0.35) & (np.minimum(ao[a[k]], ao[b[k]]) < 0.85))
+        # gleiche Kante mit anderen Punkten (Materialgrenze, Naht) gemeinsam teilen
+        kp = np.round(M * 2e4).astype(np.int64); _, g = np.unique(kp, axis=0, return_inverse=True); g = g.ravel(); w = np.zeros(g.max() + 1, bool); w[g[teil]] = True; teil = w[g]; i = np.where(teil)[0]
+        if not len(i): break
+        am = np.empty(len(key)); am[k] = aoM; f = teil.copy(); f[k] = False; r = np.where(f)[0]
+        if len(r): am[r] = (ao[a[r]] + ao[b[r]]) / 2
+        neu = np.full(len(key), -1); neu[i] = n + np.arange(len(i)); V = np.vstack([q.V, M[i]]); NN = np.vstack([q.N, N[i]]); G = np.vstack([q.G, (q.G[a[i]] + q.G[b[i]]) / 2]); vm = np.concatenate([q.vm, q.vm[a[i]]]); vb = np.concatenate([q.vb, q.vb[a[i]]]); ao = np.concatenate([ao, am[i]]); e = neu[inv.reshape(3, -1).T]; o, om, ob = [], [], []; z = (e >= 0).sum(1)
+        k0 = z == 0; o.append(T[k0]); om.append(q.m[k0]); ob.append(q.b[k0])
+        for j in range(3): # eine Kante geteilt: j
+            s = (z == 1) & (e[:, j] >= 0); t = T[s]; x, y, w_ = t[:, j], t[:, (j + 1) % 3], t[:, (j + 2) % 3]; m = e[s, j]; o += [np.stack([x, m, w_], 1), np.stack([m, y, w_], 1)]; om += [q.m[s]] * 2; ob += [q.b[s]] * 2
+        for j in range(3): # zwei Kanten geteilt: j und j + 1, gemeinsame Ecke y
+            s = (z == 2) & (e[:, (j + 2) % 3] < 0); t = T[s]; x, y, w_ = t[:, j], t[:, (j + 1) % 3], t[:, (j + 2) % 3]; m, p = e[s, j], e[s, (j + 1) % 3]; o += [np.stack([m, y, p], 1), np.stack([x, m, p], 1), np.stack([x, p, w_], 1)]; om += [q.m[s]] * 3; ob += [q.b[s]] * 3
+        s = z == 3; t = T[s]; m = e[s]; o += [np.stack([t[:, 0], m[:, 0], m[:, 2]], 1), np.stack([m[:, 0], t[:, 1], m[:, 1]], 1), np.stack([m[:, 2], m[:, 1], t[:, 2]], 1), m]; om += [q.m[s]] * 4; ob += [q.b[s]] * 4
+        r = Netz(V, NN, np.vstack(o), np.concatenate(om), G, np.concatenate(ob)); r.vm, r.vb = vm, vb; q = r
+    return q, ao
 def packe(q, ao): # gleiches Format wie tools/mesher.mjs: pack
     V = q.V; lo, hi = V.min(0), V.max(0); n = len(V); P = np.round((V - lo) / np.where(hi > lo, hi - lo, 1) * 65535).astype('<u2'); N = q.N / np.maximum(np.abs(q.N).sum(1, keepdims=True), 1e-9); x, y, z = N.T; o = np.where((z < 0)[:, None], np.stack([(1 - np.abs(y)) * np.where(x >= 0, 1, -1), (1 - np.abs(x)) * np.where(y >= 0, 1, -1)], 1), np.stack([x, y], 1)); O = np.round(o * 32767).astype('<i2'); wide = n > 65535
     b = P.tobytes() + O.tobytes() + q.vm.astype('u1').tobytes() + np.round(np.clip(ao, 0, 1) * 255).astype('u1').tobytes() + np.round(np.clip(q.G, 0, 1) * 255).astype('u1').tobytes() + q.T.astype('<u4' if wide else '<u2').tobytes()

@@ -43,7 +43,7 @@ class Wagen:
         else: d = q.linien(d, (0,)); b = 0
         if innen is not None: k = q.zwischen(d, -9, -b) & np.isin(q.m, (0, 23)); q.m[k] = innen
         if s.lod < 2: sel = q.zwischen(d, -b, b); q.m[sel] = m
-        if s.lod == 0: q.b[q.zwischen(d, -b - rund, -b) | q.zwischen(d, b, b + rund)] = 1; sel = q.zwischen(d, -b, b); n0 = len(q.T); q.senke(sel, t, Mt.paint, m, kipp); q.b[n0:] = 1
+        if s.lod == 0: q.b[q.zwischen(d, -b - rund, -b) | q.zwischen(d, b, b + rund)] = 2; sel = q.zwischen(d, -b, b); q.b[sel] = 2; n0 = len(q.T); q.senke(sel, t, Mt.paint, m, kipp); q.b[n0:] = 2
     # Fenster: Zierleiste, Dichtung, Glas (versenkt)
     def fenster(s, d, leiste=0.0, gummi=0.011, tief=0.004, zier=Mt.chrome, glas=Mt.glass, gm=Mt.rubber):
         q = s.q

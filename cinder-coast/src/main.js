@@ -21,7 +21,8 @@ import { Acts } from './game/activities.js';
 import { Nav } from './game/nav.js';
 import { Demo } from './game/demo.js';
 import { UI } from './ui/ui.js';
-import { IslandMap } from './ui/map.js';
+import { IslandMap, MB } from './ui/map.js';
+import { uKarte, uKarteB } from './render/carMaterial.js';
 import { Touch } from './ui/touch.js';
 import { Menu } from './ui/menu.js';
 import { Phone } from './ui/phone.js';
@@ -44,7 +45,7 @@ async function start(data = {}) {
   try {
     const set = new Settings(), input = new Input(canvas, set), world = new World(eng); await step(0.01, 'Modelle werden geladen'); const malen = (a, b) => k => { pos = Math.max(pos, a + k * (b - a)); paintBar(); }; await loadModels(malen(0.01, 0.17)); await step(0.17, 'Leute ziehen sich an'); await ladeLeute(malen(0.17, 0.2)); { const v = set.v.preset, klein = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820; await ladeBilder(eng, TEST ? Q.get('q') || 'hoch' : v === 'auto' ? (klein ? 'mittel' : 'hoch') : v, malen(0.2, 0.25)); const q = TEST ? Q.get('q') || 'hoch' : v === 'auto' ? (klein ? 'mittel' : 'hoch') : v; await step(0.25, 'Straßen werden gepflastert'); await ladeFlaechen(eng, q, malen(0.25, 0.29)); await step(0.29, 'Bäume werden gepflanzt'); await ladeLaub(eng, q, malen(0.29, 0.3)); } await step(0.3, 'Himmel');
     for await (const [n, k] of world.build()) await step(0.3 + k * 0.48, n);
-    const map = new IslandMap(Math.min(1, eng.r.capabilities.maxTextureSize / 4096)); await step(0.79, 'Karte wird gezeichnet'); await map.paint(k => step(0.79 + k * 0.08)); await document.fonts?.ready;
+    const map = new IslandMap(Math.min(1, eng.r.capabilities.maxTextureSize / 4096)); await step(0.79, 'Karte wird gezeichnet'); await map.paint(k => step(0.79 + k * 0.08)); { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(map.c, 0, 0, 1024, 1024); const t = new THREE.CanvasTexture(c); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.SRGBColorSpace; uKarte.value = t; uKarteB.value.set(MB.x0, MB.z0, MB.w, MB.h); } await document.fonts?.ready;
     const G = new Game(eng, world, set, input), audio = G.audio = new Audio(G); { let t = performance.now(); if (!TEST || Q.has('ton')) for (const k of audio.prep()) if (performance.now() - t > 40) { await step(0.88 + k * 0.04, 'Klänge werden berechnet'); t = performance.now(); } } await step(0.92, 'Leute steigen aus dem Bus'); G.use('police', new Police(G)); G.use('marks', new Marks(G)); G.use('items', new Items(G)); const flow = new Flow(G); G.use('places', new Places(G)); G.use('missions', new Missions(G)); G.use('acts', new Acts(G)); G.use('nav', new Nav(G)); G.use('flow', flow); G.use('leben', new Stadtleben(G));
     const ui = new UI(G, root, map), touch = new Touch(G, root), menu = new Menu(G, root, map), phone = new Phone(G, root); void new Photo(G, root); const demo = new Demo(G), tips = new Tips(G); G.touchFigure = () => { ui.wepId = null; };
     input.onUnlock = () => { if (!menu.open && !G.photo) menu.pause(); }; input.onBlur = () => { if (!TEST && !menu.open && !G.photo && !G.demo && !G.cut) menu.pause(); };

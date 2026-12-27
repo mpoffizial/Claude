@@ -21,19 +21,20 @@ class Bau(Wagen):
     def fC(s, P): F = s.F; return (F.cR(P[:, 0], P[:, 1]) - P[:, 2]) * F.cR.norm(P[:, 0], P[:, 1])
     def fD(s, P): F = s.F; return (P[:, 1] - F.cD(P[:, 0], P[:, 2])) * F.cD.norm(P[:, 0], P[:, 2])
     def fS(s, P): F = s.F; return (P[:, 0] - F.cS(P[:, 2], P[:, 1])) * F.cS.norm(P[:, 2], P[:, 1])
+    tolS = 0.02 # wie weit die Seitenscheibe in die Rundung zu Dach und Frontscheibe reichen darf
     def m_seite(s, tol=0.02): return s.F.an_seite(s.q.V, tol) & (s.q.V[:, 0] > 0.3)
     # Seitenfenster: gemeinsamer Umriss, dann Scheiben zwischen den Pfosten (Liste von (z vorn(y), z hinten(y)))
     def seitenfenster(s, dlo, scheiben, leiste=0.009, zier=Mt.chrome, gummi=0.007, tief=0.005, pfosten=Mt.piano):
-        d = s.dist(dlo, s.m_seite() & (s.q.V[:, 1] > s.F.belt(s.q.V[:, 2]) - 0.04)); q = s.q
+        d = s.dist(dlo, s.m_seite(s.tolS) & (s.q.V[:, 1] > s.F.belt(s.q.V[:, 2]) - 0.04)); q = s.q
         if s.lod == 2: q.linien(d, (0,)); q.m[q.zwischen(q.f, -9, 0)] = Mt.glass; return
         d = q.linien(d, ((-leiste, 0, 0.004) if s.lod == 0 else (-leiste, 0)) if leiste else (0,)); q.m[q.zwischen(d, -9, -leiste)] = pfosten; k = q.zwischen(d, -leiste, 0)
         if leiste: q.m[k] = zier; q.woelbe(k, 0.7) if s.lod == 0 else None
         for a, b in scheiben:
             fn = lambda P: R(R(dlo(P) + leiste + 0.001, P[:, 2] - a(P[:, 1]) if a else -9 + 0 * P[:, 2], 0.012), b(P[:, 1]) - P[:, 2] if b else -9 + 0 * P[:, 2], 0.012)
-            d = s.dist(fn, s.m_seite() & (s.q.V[:, 1] > s.F.belt(s.q.V[:, 2]) - 0.04)); s.fenster(d, 0, gummi, tief)
+            d = s.dist(fn, s.m_seite(s.tolS) & (s.q.V[:, 1] > s.F.belt(s.q.V[:, 2]) - 0.04)); s.fenster(d, 0, gummi, tief)
     # Front- oder Heckscheibe mit schwarzem Rand
     def scheibe(s, fn, vorn=True, rand=0.028, unten=0.05, tief=0.003):
-        V = s.q.V; k = (s.q.N[:, 2] * (1 if vorn else -1) > 0.05) & (V[:, 1] > s.F.belt(V[:, 2]) - 0.12); d = s.dist(fn, k); q = s.q
+        V = s.q.V; k = (s.q.N[:, 2] * (1 if vorn else -1) > 0.05) & (V[:, 1] > s.F.belt(V[:, 2]) - 0.12) & ((s.fA(V) if vorn else s.fC(V)) > -0.08); d = s.dist(fn, k); q = s.q
         if s.lod == 2: d = q.linien(d, (-0.015,)); q.m[q.zwischen(d, -9, -0.015)] = Mt.glass; return
         d = q.linien(d, (-rand, 0, 0.004) if s.lod == 0 else (-rand, 0)); q.m[q.zwischen(d, -rand, 0)] = Mt.piano; k = q.zwischen(d, -9, -rand); q.m[k] = Mt.glass
         if s.lod == 0: q.b[q.zwischen(d, 0, 0.004)] = 1; q.senke(q.zwischen(d, -9, 0), tief, Mt.rubber, None, 0.5)
@@ -49,8 +50,8 @@ class Bau(Wagen):
         for g in linsen: # (x, y, Radius, Material, Tiefe)
             x, y, ra, m, t = g[:5]; P, N = umlauf(s.F, [x], [y], k, hinten) if lu else strahl(s.F, [[x, y, s.F.zf * sg + sg * 0.3 if not hinten else s.F.zr - 0.3]], (0, 0, -sg)); s.linse(P[0] - np.array([0, 0, sg * t]), ra, m, sg)
     def linse(s, c, ra, m=Mt.lens, sg=1, ring=Mt.chrome):
-        n = 22 if s.lod == 0 else 10; a = [dreh([(ra * np.sin(t), ra * 0.55 * np.cos(t)) for t in np.linspace(1.45, 0, 6 if s.lod == 0 else 3)][::-1], n, m, hart=0)]
-        if s.lod == 0: a.append(dreh([(ra * 0.97, -0.004), (ra * 1.03, 0.008), (ra * 1.12, 0.009), (ra * 1.2, 0.002), (ra * 1.2, -0.03)], n, ring)); a.append(dreh([(ra * 1.22, 0.0), (ra * 1.55, 0.006), (ra * 1.62, -0.004), (ra * 1.62, -0.05)], n, Mt.piano))
+        n = 22 if s.lod == 0 else 10; a = [dreh([(ra * np.sin(t), ra * 0.55 * np.cos(t)) for t in np.linspace(1.45, 0, 6 if s.lod == 0 else 3)], n, m, hart=0)]
+        if s.lod == 0: a.append(dreh([(ra * 0.97, -0.004), (ra * 1.03, 0.008), (ra * 1.12, 0.009), (ra * 1.2, 0.002), (ra * 1.2, -0.03)][::-1], n, ring)); a.append(dreh([(ra * 1.22, 0.004), (ra * 1.50, 0.016), (ra * 1.54, 0.014)][::-1], n, Mt.spiegelweiss)); a.append(dreh([(ra * 1.54, 0.014), (ra * 1.62, 0.006), (ra * 1.62, -0.05)][::-1], n, Mt.piano))
         for q in a: s.teil.append(q.bewegt(np.diag([1, 1, sg]), c))
     # Grill: Öffnung mit waagerechten Lamellen (oder Gitter) hinter dem Rahmen
     def grill(s, L, tief=0.045, r=0.02, rahmen=0.010, rm=Mt.chrome, lamellen=6, lm=Mt.piano, dick=0.007, breit=0.022, vor=0.010, senkrecht=0, sm=None, hinten=False, boden=Mt.dark, u=0.0, z0=1.0):
@@ -61,7 +62,7 @@ class Bau(Wagen):
         for i in range(lamellen):
             y = y0 + (y1 - y0) * (i + 0.5) / lamellen; X = spanne(L, y)
             if len(X) < 2: continue
-            x0, x1 = max(0.0, X.min()), X.max(); x0 = X.min() if u else x0; x = np.linspace(x0, x1 + 0.004, 14 if s.lod == 0 else 5); P, _ = umlauf(s.F, x, x * 0 + y, u, hinten) if u else strahl(s.F, np.stack([x, x * 0 + y, x * 0 + ze + sg * 0.25], 1), (0, 0, -sg)); P = P - [0, 0, sg * vor]; p = recht(dick / 2, breit / 2, dick * 0.35, 2) if s.lod == 0 else recht(dick / 2, breit / 2); q = zug(P, p[:, ::-1] if False else p, lm, hoch=(0, 0, sg), kappen=False); s.teil.append(q)
+            x0, x1 = max(0.0, X.min()), X.max(); x0 = X.min() if u else x0; x = np.linspace(x0, x1 - max(0.006, vor * 0.4 + dick * 0.5), 14 if s.lod == 0 else 5); P, _ = umlauf(s.F, x, x * 0 + y, u, hinten) if u else strahl(s.F, np.stack([x, x * 0 + y, x * 0 + ze + sg * 0.25], 1), (0, 0, -sg)); P = P - [0, 0, sg * vor]; p = recht(dick / 2, breit / 2, dick * 0.35, 2) if s.lod == 0 else recht(dick / 2, breit / 2); q = zug(P, p[:, ::-1] if False else p, lm, hoch=(0, 0, sg), kappen=False); s.teil.append(q)
         for i in range(senkrecht):
             x = (i + 0.5) / senkrecht * L[:, 0].max(); Y = spanne(L, x, 1)
             if len(Y) < 2: continue
@@ -74,6 +75,9 @@ class Bau(Wagen):
             for sx in (-1, 1): g.append(dreh([(0.004, 0), (0.004, 0.0022), (0, 0.0028)], 8, Mt.chrome).bewegt(np.eye(3), (sx * 0.09, hy * 0.72, 0.0066)))
         s.ganz += [q.bewegt(D, c) for q in g]
     ganz = None
+    def schrift(s, t, h, wo, x, y, m=Mt.chrome, art='breit', dick=0.0028, sperr=1.06, mitte=False, fern=False): # fern: auch in der mittleren Stufe (Folien)
+        if s.lod > (1 if fern else 0): return
+        import schrift as S; V, T = S.text(t, h, art, dick, sperr, 3 if s.lod == 0 else 1); b = np.ptp(V[:, 0]); e = -1 if wo in 'hl' else 1; q = S.aufbringen(strahl, s.F, V, T, wo, x - (e * b / 2 if mitte else 0), y, m); s.ganz.append(q); return b
     def __init__(s, F, h=0.009, lod=0): super().__init__(F, h, lod); s.ganz = []; s.innen = []; s.innenh = []
     # Außenspiegel: tropfenförmiges Gehäuse, Fuß, Spiegelglas, Blinkerstreifen
     def spiegel(s, x, y, z, g=1.0, m=Mt.paint, fuss=Mt.piano, hoch=0.068, breit=0.105, lang=0.075, blink=True, eck=0.045):
@@ -82,7 +86,7 @@ class Bau(Wagen):
             u, v, w = (P - a).T; vk = v + 0.10 * (u + hx) * 0.25; e = R(np.abs(u) - hx, np.abs(vk) - hy * (1 - 0.16 * (u / hx) - 0.10 * np.maximum(w / hz, 0)), eck * g); fr = w - hz * (1 - 0.42 * ((u - 0.02) / hx) ** 2 - 0.45 * (vk / hy) ** 2); f = R(e, fr * 0.8, 0.03 * g); return R(f, -w - 0.028 * g - 0.10 * u, 0.006)
         h = 0.0065 if s.lod == 0 else 0.014 if s.lod == 1 else 0.03; q = flaeche(F, np.array(a) - [hx + 0.02, hy + 0.03, 0.06], np.array(a) + [hx + 0.02, hy + 0.03, hz + 0.02], h, False, m)
         if s.lod < 2:
-            V = q.V - a; u, v = V[:, 0], V[:, 1] + 0.10 * (V[:, 0] + hx) * 0.25; d = np.where(q.N[:, 2] < -0.4, R(np.abs(u) - hx, np.abs(v) - hy * (1 - 0.16 * (u / hx)), eck * g) + 0.009, 9.0); d = q.linien(d, (0,)); k = q.zwischen(d, -9, 0); q.senke(k, 0, Mt.trim, Mt.mirror, 0.4, dir=(0, 0, 0.006)) if s.lod == 0 else q.m.__setitem__(k, Mt.mirror)
+            V = q.V - a; u, v = V[:, 0], V[:, 1] + 0.10 * (V[:, 0] + hx) * 0.25; d = np.where(q.N[:, 2] < -0.4, R(np.abs(u) - hx, np.abs(v) - hy * (1 - 0.16 * (u / hx)), eck * g) + 0.009, 9.0); d = q.linien(d, (0,)); k = q.zwischen(d, -9, 0); q.senke(k, 0, Mt.trim, Mt.mirror, 0.4, dir=(0, 0, 0.006)) if s.lod == 0 else q.m.__setitem__(k, Mt.mirror); iv = np.unique(q.T[q.m == Mt.mirror]); q.N[iv] = norm(np.array([[-0.10, 0, -1.0]]))[0]
             if blink: V = q.V - a; d = np.where((q.N[:, 2] > -0.3) & (V[:, 0] > -0.2 * hx), np.abs(V[:, 1] + 0.012) - 0.0045, 9.0); q.teile(d); k = q.f[q.T].max(1) <= 1e-9; q.m[k] = Mt.turn
             V = q.V - a; d = np.where(q.N[:, 1] < 0.3, V[:, 1] + hy * 0.62, 9.0); q.teile(d); k = (q.f[q.T].max(1) <= 1e-9) & (q.m == m); q.m[k] = fuss
         s.teil.append(q); P = np.array([[x - 0.03, y - 0.012, z + 0.012], [x + 0.03, y + 0.0, z + 0.012], [x + 0.085, y + 0.018, z + 0.008], [x + 0.13, y + 0.04, z + 0.006]]); s.teil.append(zug(P, recht(0.034 * g, 0.013, 0.010, 2) if s.lod == 0 else recht(0.03, 0.012), fuss, skala=[1.25, 1.1, 0.95, 0.8]))

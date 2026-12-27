@@ -23,7 +23,7 @@ export function setSun(el, az = 0.8, haze = 1) {
 const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), std({ color: 0x5a5a5c, roughness: 0.9 })); ground.receiveShadow = true; scene.add(ground);
 const cam = new THREE.PerspectiveCamera(32, 1.5, 0.05, 200);
 const grp = new THREE.Group(); scene.add(grp);
-window.V = {
+window.V = { THREE,
   THREE, scene, cam, grp, r, setSun, U, decode, toGeometry, std, personMaterial, palette, weaponMaterial,
   car(m, o = {}) {
     const d = decode(m), body = carInstanced(toGeometry(d, v => !GLAS(v)), carMaterial(), 1), glass = carInstanced(toGeometry(d, GLAS), carMaterial({ glass: true }), 1);
