@@ -66,7 +66,7 @@ vec3 ccLamp( vec3 wp, vec3 wn ) {
 	vec2 uv = ( wp.xz - uLampRect.xy ) * uLampRect.zw;
 	if ( uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ) return vec3( 0.0 );
 	vec4 t = texture2D( uLampMap, uv + wn.xz * uLampRect.zw * 1.5 ); float h = wp.y - t.a;
-	return t.rgb * ( smoothstep( 13.0, 2.0, h ) * step( -4.0, h ) * ( 0.55 + 0.45 * wn.y ) * uNight * uLampGain );
+	return t.rgb * ( ( smoothstep( 13.0, 2.0, h ) + 0.09 * smoothstep( 44.0, 5.0, h ) ) * step( -4.0, h ) * ( 0.55 + 0.45 * wn.y ) * uNight * uLampGain );
 }
 `;
 

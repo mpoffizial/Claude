@@ -24,8 +24,10 @@ export class Menu {
   get top() { return this.st[this.st.length - 1] || null; }
   get open() { return this.st.length > 0; }
   // Bildschirm öffnen; o: {back, pause, tick, noClose}
-  push(id, o = {}) { const e = el(`<div class="ui" id="${id}"></div>`, this.root); const s = { id, e, ...o, last: document.activeElement }; if (this.top && !o.over) this.top.e.hidden = true; this.st.push(s); this.G.input.setUi(true); if (o.pause !== undefined) this.G.paused = o.pause; return s; }
-  pop() { const s = this.st.pop(); if (!s) return; s.off?.(); s.e.remove(); const t = this.top; if (t) { t.e.hidden = false; if (t.pause !== undefined) this.G.paused = t.pause; t.focus?.(); } else { this.G.paused = false; this.G.input.setUi(false); this.G.eng.canvas?.focus?.({ preventScroll: true }); } return s; }
+  push(id, o = {}) { const e = el(`<div class="ui" id="${id}"></div>`, this.root); const s = { id, e, ...o, last: document.activeElement }; if (this.top && !o.over) this.top.e.hidden = true; this.st.push(s); this.G.input.setUi(true); if (o.pause !== undefined) this.G.paused = o.pause; this.cover(); return s; }
+  // Die Spielanzeige verschwindet hinter jedem Menü außer dem Handy
+  cover() { const t = this.top; document.body.classList.toggle('imMenue', !!t && t.id !== 'handyrahmen' && t.id !== 'foto'); }
+  pop() { const s = this.st.pop(); if (!s) return; s.off?.(); s.e.remove(); this.cover(); const t = this.top; if (t) { t.e.hidden = false; if (t.pause !== undefined) this.G.paused = t.pause; t.focus?.(); } else { this.G.paused = false; this.G.input.setUi(false); this.G.eng.canvas?.focus?.({ preventScroll: true }); } return s; }
   closeAll() { while (this.st.length) this.pop(); }
   snd(k = 'klick') { this.G.audio?.ui(k); }
   back() { const s = this.top; if (!s) return; this.snd('zu'); if (s.back) s.back(); else if (!s.noClose) this.pop(); }

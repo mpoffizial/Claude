@@ -17,7 +17,7 @@ export function personMaterial(pal, vm = false) {
     vm,
     key: 'person', uniforms: { uPc: m.userData.uPc },
     vPars: `attribute vec4 aMat; uniform vec4 uPc[${PN}]; flat varying int vM; varying vec4 vPal; varying float vAo; varying vec3 vBP; varying vec3 vBN;`,
-    vMain: 'vM = int( aMat.x + 0.5 ); vPal = uPc[ vM ]; vAo = aMat.y / 255.0; vBP = position; vBN = normal;',
+    vMain: 'vM = int( aMat.x + 0.5 ); vPal = uPc[ vM ]; vAo = 0.34 + 0.66 * pow( aMat.y / 255.0, 0.62 ); vBP = position; vBN = normal;',
     fPars: /* glsl */`flat varying int vM; varying vec4 vPal; varying float vAo; varying vec3 vBP; varying vec3 vBN;
 float triN( float s, int ch ) { vec3 w = abs( vBN ); w /= w.x + w.y + w.z; vec4 a = texture2D( uNoise, vBP.zy * s ) * w.x + texture2D( uNoise, vBP.xz * s ) * w.y + texture2D( uNoise, vBP.xy * s ) * w.z; return ch == 0 ? a.r : ch == 1 ? a.g : a.b; }`,
     fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = mix( 0.3, 1.0, vAo ) * 1.4; float ccH = 0.5; bool ccSkin = vM == 0 || vM == 1 || vM == 16; bool ccHair = vM == 2 || vM == 14;

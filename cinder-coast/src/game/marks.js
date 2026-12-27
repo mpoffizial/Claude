@@ -15,5 +15,5 @@ export class Marks {
   place(m, x, y, z, yaw = 0) { m.x = x; m.y = y; m.z = z; m.g.position.set(x, y, z); m.g.rotation.y = yaw; }
   remove(m) { if (!m || m.gone) return; m.gone = true; this.G.scene.remove(m.g); m.a?.dispose(); m.b?.dispose(); const i = this.list.indexOf(m); if (i >= 0) this.list.splice(i, 1); }
   inside(m, R) { const P = this.G.player, y = P.veh ? P.veh.y : P.y; return hyp(P.x - m.x, P.z - m.z) < (R || m.r) + (P.veh ? 1.2 : 0.2) && Math.abs(y - m.y) < 5; }
-  update() { const c = this.G.cam.position; for (const m of this.list) { const d = hyp(c.x - m.x, c.z - m.z); m.d = d; m.g.visible = m.on && !m.hide && d < 420; const a = Math.min(1, Math.max(0.15, d / 6)); if (m.a) m.a.uniforms.uA.value = a; if (m.b) m.b.uniforms.uA.value = 1; } }
+  update() { const c = this.G.cam.position; for (const m of this.list) { const d = hyp(c.x - m.x, c.z - m.z); m.d = d; m.g.visible = !this.off && m.on && !m.hide && d < 420; const a = Math.min(1, Math.max(0.15, d / 6)); if (m.a) m.a.uniforms.uA.value = a; if (m.b) m.b.uniforms.uA.value = 1; } }
 }
