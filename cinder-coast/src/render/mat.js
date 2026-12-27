@@ -22,7 +22,7 @@ const C = THREE.ShaderChunk;
 #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
 	getDirectionalLightInfo( directionalLights[ 0 ], directLight );
 	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-	directLight.color *= ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) > 0.0 ) ? ccShadow() : 1.0;
+	ccSh = ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) > 0.0 ) ? ccShadow() : 1.0; directLight.color *= ccSh;
 	#endif
 	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 #endif
@@ -32,6 +32,7 @@ const C = THREE.ShaderChunk;
 		if ( m < 1.0 && left > 0.0 ) { float w = left * ( 1.0 - smoothstep( ${last ? '0.8' : '0.86'}, 0.98, m ) );
 			s += w * getShadow( directionalShadowMap[ ${i} ], directionalLightShadows[ ${i} ].shadowMapSize, directionalLightShadows[ ${i} ].shadowIntensity, directionalLightShadows[ ${i} ].shadowBias, directionalLightShadows[ ${i} ].shadowRadius, sc ); left -= w; } }`;
   C.shadowmap_pars_fragment += /* glsl */`
+float ccSh = 1.0;
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 	float ccShadow() {
 		float s = 0.0, left = 1.0;

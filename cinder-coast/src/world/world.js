@@ -11,17 +11,22 @@ import { Env } from './env.js';
 import { Parts, partA2C } from '../render/parts.js';
 import { buildSigns } from './signs.js';
 import { buildDetails } from './details.js';
+import { buildProps, buildFlags, uSig } from './props.js';
 import { radName } from './layout.js';
 import { LampMap } from './lamps.js';
+import { Veg } from './veg.js';
+import { landBuildings, buildLandmarks, tickLandmarks } from './landmarks.js';
+import { hedgeTexture } from './leaves.js';
+import { uAtlas } from '../render/parts.js';
 export class World {
   constructor(eng) { this.eng = eng; this.scene = eng.scene; U.uNoise.value = noiseTexture(); this.sky = new Sky(eng.r); this.scene.add(this.sky.dome); this.env = new Env(eng, this.sky); this.cells = []; this.tick = []; }
   // Aufbau in Schritten, damit der Ladebalken echte Fortschritte zeigt
   async *build() {
-    const S = this.scene; await buildSigns(this.eng.q.half, j => radName(j)); const P = this.parts = new Parts(); yield ['Gelände', 0.1]; this.terrain = new Terrain(S); yield ['Meer', 0.2]; this.water = new Water(S, this.terrain, this.sky); yield ['Straßen', 0.3]; this.roads = buildRoads(S); yield ['Gehwege', 0.4]; this.blocks = buildBlocks(S); yield ['Häuser', 0.5]; this.fac = buildFacades(S); yield ['Balkone und Schilder', 0.6]; buildDetails(P);
-    P.build(S); this.cells.push(P);
+    const S = this.scene; await buildSigns(this.eng.q.half, j => radName(j)); uAtlas.tHedge.value = hedgeTexture(); const P = this.parts = new Parts(); yield ['Gelände', 0.1]; this.terrain = new Terrain(S); yield ['Meer', 0.2]; this.water = new Water(S, this.terrain, this.sky); yield ['Straßen', 0.3]; this.roads = buildRoads(S); yield ['Gehwege', 0.4]; this.blocks = buildBlocks(S); yield ['Häuser', 0.5]; landBuildings(); this.fac = buildFacades(S); yield ['Balkone und Schilder', 0.6]; buildDetails(P); yield ['Straßenmöbel', 0.68]; buildProps(P, S); yield ['Wahrzeichen', 0.71]; buildLandmarks(P, S); buildFlags(P, S); yield ['Bauteile', 0.74];
+    P.build(S); this.cells.push(P); yield ['Pflanzen', 0.86]; this.veg = new Veg(S, this.terrain);
     this.lamps = new LampMap(this.eng.r, this.terrain); yield ['Fertig', 1];
   }
-  update(dt, cam) { const q = this.eng.q; partA2C(this.parts, q.msaa > 0); U.uFocus.value.copy(this.focus || cam.position); this.env.update(dt, cam); this.lamps.update(); this.terrain.update(cam.position, q.view); for (const c of this.cells) c.update(cam.position, q.view); for (const f of this.tick) f(dt, cam); this.water.update(cam.position, U.uTime.value, this.env.keyPow); this.water.u.uAmb.value.copy(this.env.amb).multiplyScalar(0.9); }
+  update(dt, cam) { const q = this.eng.q; partA2C(this.parts, q.msaa > 0); U.uFocus.value.copy(this.focus || cam.position); this.env.update(dt, cam); uSig.value = U.uTime.value; this.lamps.update(); this.terrain.update(cam.position, q.view); for (const c of this.cells) c.update(cam.position, q.view); tickLandmarks(dt, cam.position, this.env.night); this.veg?.update(cam.position, q.veg, this.eng); for (const f of this.tick) f(dt, cam); this.water.update(cam.position, U.uTime.value, this.env.keyPow); this.water.u.uAmb.value.copy(this.env.amb).multiplyScalar(0.9); }
   preRender() { this.water.reflect(this.eng, this.eng.q.water > 1 && this.eng.cam.position.y > 0.2 && this.nearWater()); }
   nearWater() { return true; }
 }

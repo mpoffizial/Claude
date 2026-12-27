@@ -31,7 +31,7 @@ export class Batch {
 let pm = null;
 export function batchMaterial() {
   return pm || (pm = std({ roughness: 0.7 }, { key: 'batch', wet: true, vPars: 'attribute vec4 aC; attribute vec4 aS; varying vec4 vC; varying vec4 vS;', vMain: 'vC = aC; vS = aS;', fPars: 'varying vec4 vC; varying vec4 vS;',
-    fColor: `diffuseColor.rgb = vC.rgb * vC.rgb; ccAO = vC.a; float bn = texture2D( uNoise, vWPos.xz * 0.31 + vWPos.y * 0.27 ).b * 0.6 + texture2D( uNoise, vec2( vWPos.x + vWPos.z, vWPos.y ) * 0.09 ).g * 0.4; if ( vS.a < 0.05 ) diffuseColor.rgb *= 0.78 + 0.44 * bn; ccWetK = 0.6;`,
+    fColor: `diffuseColor.rgb *= vC.rgb * vC.rgb; ccAO = vC.a; float bn = texture2D( uNoise, vWPos.xz * 0.31 + vWPos.y * 0.27 ).b * 0.6 + texture2D( uNoise, vec2( vWPos.x + vWPos.z, vWPos.y ) * 0.09 ).g * 0.4; if ( vS.a < 0.05 ) diffuseColor.rgb *= 0.78 + 0.44 * bn; ccWetK = 0.6;`,
     fRough: 'roughnessFactor = clamp( vS.x + ( bn - 0.5 ) * 0.22, 0.05, 1.0 ); metalnessFactor = vS.y;', fEmis: 'totalEmissiveRadiance += vC.rgb * vC.rgb * ( vS.z * uNight * 9.0 + vS.w * 3.0 );' }));
 }
 // Zellenraster: sammelt Teile nach Ort, mit Sichtweite je Ebene
