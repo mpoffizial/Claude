@@ -4,6 +4,7 @@ import { Engine, PRESETS } from './render/engine.js';
 import { World } from './world/world.js';
 import * as layout from './world/layout.js';
 import { loadModels, geo } from './core/assets.js';
+import { ladeLeute, ladeBilder, warte } from './game/leute.js';
 import { Settings } from './core/settings.js';
 import { Input } from './core/input.js';
 import { Game } from './game/game.js';
@@ -38,7 +39,7 @@ async function start(data = {}) {
   const canvas = $('c'), root = $('wurzel'); let ti = Math.floor(Math.random() * LADE.length); const tip = () => { const e = $('tipp'); if (e) e.textContent = LADE[ti++ % LADE.length]; }; tip(); const tt = setInterval(tip, 5200); let eng;
   try { eng = new Engine(canvas); if (!eng.r.capabilities.isWebGL2 && !eng.r.getContext().texStorage2D) throw new Error('WebGL 2 fehlt'); } catch (e) { console.error(e); clearInterval(tt); fail('Dieser Browser kann die 3D-Grafik nicht starten.', 'Schalte die Hardwarebeschleunigung in den Browser-Einstellungen ein oder nimm einen aktuellen Browser.'); return; }
   try {
-    const set = new Settings(), input = new Input(canvas, set), world = new World(eng); await step(0.01, 'Modelle werden geladen'); await loadModels(k => { pos = Math.max(pos, 0.01 + k * 0.26); paintBar(); }); await step(0.28, 'Himmel');
+    const set = new Settings(), input = new Input(canvas, set), world = new World(eng); await step(0.01, 'Modelle werden geladen'); const malen = (a, b) => k => { pos = Math.max(pos, a + k * (b - a)); paintBar(); }; await loadModels(malen(0.01, 0.17)); await step(0.17, 'Leute ziehen sich an'); await ladeLeute(malen(0.17, 0.2)); { const v = set.v.preset, klein = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820; await ladeBilder(eng, TEST ? Q.get('q') || 'hoch' : v === 'auto' ? (klein ? 'mittel' : 'hoch') : v, malen(0.2, 0.28)); } await step(0.28, 'Himmel');
     for await (const [n, k] of world.build()) await step(0.28 + k * 0.5, n);
     const map = new IslandMap(Math.min(1, eng.r.capabilities.maxTextureSize / 4096)); await step(0.79, 'Karte wird gezeichnet'); await map.paint(k => step(0.79 + k * 0.08)); await document.fonts?.ready;
     const G = new Game(eng, world, set, input), audio = G.audio = new Audio(G); { let t = performance.now(); if (!TEST || Q.has('ton')) for (const k of audio.prep()) if (performance.now() - t > 40) { await step(0.88 + k * 0.04, 'Klänge werden berechnet'); t = performance.now(); } } await step(0.92, 'Leute steigen aus dem Bus'); G.use('police', new Police(G)); G.use('marks', new Marks(G)); G.use('items', new Items(G)); const flow = new Flow(G); G.use('places', new Places(G)); G.use('missions', new Missions(G)); G.use('acts', new Acts(G)); G.use('nav', new Nav(G)); G.use('flow', flow);
@@ -61,11 +62,11 @@ async function start(data = {}) {
 }
 // Prüfstand (?test=1): Tasten setzen, Zeit weiterlaufen lassen, Bild rechnen
 function bench2(G, X) {
-  const { eng, world, input, set } = G; window.CC = { ...X, D: details, THREE, eng, world, L: layout, geo, SEAT, PAINT, G, keys: {},
+  const { eng, world, input, set } = G; window.CC = { ...X, warte, D: details, THREE, eng, world, L: layout, geo, SEAT, PAINT, G, keys: {},
     top(x, z, w = 120, h = 300) { const y = layout.groundAt(x, z), c = eng.cam; G.camOverride = () => {}; G.begin(x, z, 0); G.player.hidden = true; G.pedK = 0; c.fov = 2 * Math.atan(w / 2 / h) * 180 / Math.PI; c.up.set(0, 0, -1); c.position.set(x, y + h, z); c.lookAt(x, y, z); c.up.set(0, 1, 0); c.updateProjectionMatrix(); c.updateMatrixWorld(); return y; },
     play(who = 'nika', view = 'dritte', x, z, yaw) { X.menu.closeAll(); X.demo.off(); G.flow.newGame(who, view); X.ui.show(true); G.ui.fade(false, 0); document.getElementById('lade')?.remove(); if (x !== undefined) G.begin(x, z, yaw || 0); input.ui = false; },
     go(sec, keys = {}, o = {}) { const dt = o.dt || 1 / 30, n = Math.round(sec / dt), K = set.k; if (!o.ui) input.ui = false; input.raw.clear(); for (const k in keys) if (keys[k] && K[k]) input.raw.add(K[k]); for (let i = 0; i < n; i++) { input.update(dt); X.menu.update(dt); if (o.lx) input.lx += o.lx * dt; if (o.ly) input.ly += o.ly * dt; o.f?.(i * dt); G.update(dt); X.ui.wheel(dt); X.ui.update(dt); X.tips.update(dt); X.touch.update(); input.end(); } input.raw.clear(); },
     async run(sec, keys = {}, o = {}) { const dt = o.dt || 1 / 20; for (let t = 0; t < sec; t += dt * 10) { this.go(dt * 10, keys, { ...o, dt }); await new Promise(r => setTimeout(r, 0)); } },
     look(px, py, pz, tx, ty, tz, fov = 60) { const c = eng.cam; c.fov = fov; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.updateProjectionMatrix(); c.updateMatrixWorld(); }, orbit(a, d, h, fov = 45, ty = 1) { const P = G.player; this.look(P.x + Math.sin(P.yaw + a) * d, P.y + h, P.z + Math.cos(P.yaw + a) * d, P.x, P.y + ty, P.z, fov); G.camOverride = () => {}; }, free() { G.camOverride = null; },
-    shot(real) { world.water.force = !real; G.update(1 / 60); X.ui.update(1 / 60); G.render(1 / 60); const i = eng.r.info.render; return { calls: i.calls, tris: +(i.triangles / 1e6).toFixed(2), p: G.peds.list.length, v: G.veh.list.length }; } }; }
+    async shot(real) { await warte(); world.water.force = !real; G.update(1 / 60); X.ui.update(1 / 60); G.render(1 / 60); const i = eng.r.info.render; return { calls: i.calls, tris: +(i.triangles / 1e6).toFixed(2), p: G.peds.list.length, v: G.veh.list.length }; } }; }
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
