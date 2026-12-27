@@ -79,10 +79,12 @@ const wsum = (si, sw, i, a, b) => { let s = 0; for (let k = 0; k < 4; k++) if (s
 export const FILT = { arms: (si, sw, i) => wsum(si, sw, i, 6, 9) + wsum(si, sw, i, 11, 14) > 120, noHead: (si, sw, i) => wsum(si, sw, i, 3, 4) < 90, noArmsHead: (si, sw, i) => wsum(si, sw, i, 3, 14) < 110 };
 const dummy = Array.from({ length: N }, () => new THREE.Bone());
 class Skel extends THREE.Skeleton { constructor() { super(dummy); } update() {} } // Matrizen kommen direkt aus der Pose
+// in der fernsten Schattenkaskade wäre eine Person kleiner als ein Bildpunkt
+const noFar = (r, o, c, sc, g) => { if (sc.userData.cascade === 2) g.drawRange.count = 0; }, backFar = (r, o, c, sc, g) => { g.drawRange.count = Infinity; };
 const SPH = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.6);
 export class Body {
   constructor(scene, look) { this.scene = scene; this.look = look; this.f = look.f ? 1 : 0; this.sk = new Skel(); this.sk.computeBoneTexture(); this.pose = new Pose(this.f); this.mat = personMaterial(palette(look.pal)); this.ids = [look.o, look.k, ...(look.h || [])]; this.m = [0, 1].map(l => this.mesh(mergeHuman(this.ids.map(i => l ? i + '@1' : i), ''), 0)); this.sc = look.sc || 1; this.lod = -1; }
-  mesh(g, layer, mat = this.mat) { const m = new THREE.SkinnedMesh(g, mat); m.bindMode = 'detached'; m.bind(this.sk, new THREE.Matrix4()); m.boundingSphere = SPH; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; if (layer) m.layers.set(layer); this.scene.add(m); return m; }
+  mesh(g, layer, mat = this.mat) { const m = new THREE.SkinnedMesh(g, mat); m.bindMode = 'detached'; m.bind(this.sk, new THREE.Matrix4()); m.boundingSphere = SPH; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = false; if (layer) m.layers.set(layer); m.onBeforeShadow = noFar; m.onAfterShadow = backFar; this.scene.add(m); return m; }
   show(l) { if (l === this.lod) return; this.lod = l; this.m[0].visible = l === 0; this.m[1].visible = l === 1; }
   flush(mw) { this.pose.write(this.sk.boneMatrices, this.sc); this.sk.boneTexture.needsUpdate = true; for (const m of this.m) if (m.visible) { m.matrix.copy(mw); m.matrixWorld.copy(mw); } }
   dispose() { for (const m of this.m) this.scene.remove(m); this.mat.dispose(); this.sk.dispose(); }
