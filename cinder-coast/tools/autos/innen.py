@@ -36,12 +36,12 @@ def bank(b, lod=0, m=Mt.leder, n=0.42, hb=0.60, kopf=True): # Rückbank, halbe B
         for v0 in (0.2, 0.36): w = dreh2(q.V, (0, -0.10, -0.11), -n); naht(q, w[:, 1] - v0, (q.N[:, 2] > 0.4) & (w[:, 1] > 0.05) & (w[:, 0] < 0.60))
     return eins([q, q.spiegel()])
 # Armaturenbrett; Ursprung: Lenkradmitte auf der Mittelebene (x = 0), z nach vorn; bw halbe Breite, lx Lenkerposition
-def brett(lod, bw, lx=0.37, stil='modern', zv=0.52, hoch=0.10, tief=0.0):
+def brett(lod, bw, lx=0.37, stil='modern', zv=0.52, hoch=0.10, tief=0.0, grenze=None):
     h = 0.013 if lod == 0 else 0.035; sp = stil == 'sport'; kl = stil == 'klassik'; hz = 0.155
     def F(P):
         x, y, z = P.T; yt = hoch - 0.012 * (x / 0.7) ** 2 - 0.03 * sst(0.25, 0.5, z); zf = hz + 0.045 * (x / 0.7) ** 2 + 0.0; vorn = zf + 0.55 * np.maximum(-0.02 - y, 0) + (0.02 if kl else 0.055) * sst(0.045, 0.03, y) * sst(-0.08, -0.03, y); f = R(y - yt, vorn - z, 0.035 if not kl else 0.05); f = R(f, np.abs(x) - bw, 0.03); f = R(f, z - zv, 0.02); f = R(f, -0.30 - y + 0.10 * sst(0.2, 0.4, z), 0.04)
         hu = R(R(np.abs(x - lx) - 0.185, y - hoch - 0.050 + 0.9 * (x - lx) ** 2, 0.03), np.abs(z - hz - 0.12) - 0.15 + 0.05 * (np.abs(x - lx) / 0.18) ** 2, 0.02); f = U(f, np.maximum(hu, -0.05 - y), 0.03); f = np.maximum(f, -np.maximum(bx(P, (lx, hoch - 0.026, hz + 0.005), (0.158, 0.056, 0.088), 0.02), 0 * y - 9)) # Höhle der Instrumente
-        ko = R(R(np.abs(x) - 0.115 - 0.02 * sst(-0.2, 0.1, z), y + 0.24 - 0.26 * sst(-0.05, 0.20, z) - 0.035 * sst(-0.28, -0.40, z), 0.03), -0.66 - z, 0.05); ko = np.maximum(R(ko, -0.62 - y, 0.02), z - 0.4); return U(f, ko, 0.04)
+        ko = R(R(np.abs(x) - 0.115 - 0.02 * sst(-0.2, 0.1, z), y + 0.24 - 0.26 * sst(-0.05, 0.20, z) - 0.035 * sst(-0.28, -0.40, z), 0.03), -0.66 - z, 0.05); ko = np.maximum(R(ko, -0.62 - y, 0.02), z - 0.4); f = U(f, ko, 0.04); return R(f, grenze(P), 0.02) if grenze else f
     q = flaeche(F, (-bw - 0.02, -0.66, -0.70), (bw + 0.02, hoch + 0.085, zv + 0.03), h, False, Mt.innen); T = []
     if lod == 0:
         class S_: pass
@@ -86,14 +86,24 @@ def schale(w, zv, zh, yf=0.27, tuer=((0.95, -0.2),), dlo=None, ws=None, hs=None,
     I = lambda P: R(R(R(F.F(P) + dick(P), P[:, 2] - zv(P[:, 1]), 0.02), zh(P[:, 1]) - P[:, 2], 0.02), yf + tunnel * np.exp(-(P[:, 0] / 0.13) ** 4) - P[:, 1], 0.03); q = flaeche(I, (0, yf - 0.06, zh(0.6) - 0.35), (F.B, F.H, zv(0.4) + 0.3), h, True, Mt.innen); q.N = -q.N; q.T = q.T[:, ::-1]
     for fn, b in ((dlo, 0.012), (ws, 0.02), (hs, 0.02)):
         if fn is None: continue
-        k = (q.V[:, 1] > belt(q.V[:, 2]) - 0.10); 
-        if fn is dlo: k &= np.abs(q.N[:, 0]) > 0.45
-        else: k &= (q.N[:, 2] * (1 if fn is hs else -1) > 0.12) & (q.V[:, 1] > belt(q.V[:, 2]) - 0.05)
+        k = q.V[:, 1] > belt(q.V[:, 2]) - 0.10; f = (w.fS if fn is dlo else w.fA if fn is ws else w.fC)(q.V); k &= f > -0.115 # nahe an der jeweiligen Scheibe
         d = np.full(len(q.V), 9.0); d[k] = fn(q.V[k]) + b; d = q.linien(d, (0,)); weg = q.zwischen(d, -9, 0); E = q.rand(weg)[:, ::-1]; E = E[(np.abs(d[E]) < 1e-6).all(1)]; q.ohne(weg)
         if len(E): q.kragen(E, -q.N * 0.019, Mt.innen, 0)
-    C = q.mitte(); n = q.N[q.T].mean(1); bz = belt(C[:, 2]); q.m[C[:, 1] > bz + 0.02] = himmel; q.m[(C[:, 1] < yf + 0.35) & (n[:, 1] > 0.6)] = Mt.teppich
+    d = q.linien(belt(q.V[:, 2]) + 0.02 - q.V[:, 1], (0,)); q.m[q.zwischen(d, -9, 0)] = himmel; C = q.mitte(); n = q.N[q.T].mean(1); q.m[(C[:, 1] < yf + 0.35) & (n[:, 1] > 0.6)] = Mt.teppich
     for a, b in tuer: # Einsatz in der Türverkleidung
         V = q.V; ya = arm; L = rundweg([(b + 0.09, ya + 0.045), (a - 0.12, ya + 0.075), (a - 0.12, belt(0.4) - 0.055), (b + 0.09, belt(b) - 0.045)], 0.03); k = (q.N[:, 0] < -0.5) & (V[:, 1] > ya + 0.02) & (V[:, 0] > 0.4); d = np.full(len(V), 9.0); d[k] = abstand(V[k][:, [2, 1]], L); d = q.linien(d, (-0.004, 0)); q.m[q.zwischen(d, -9, -0.004)] = Mt.leder; q.m[q.zwischen(d, -0.004, 0)] = Mt.alu
     w.innenh.append(q)
 def innenspiegel(P, lod=0): # am Scheibenrand oben
     q = [quader((0, 0, 0), (0.115, 0.032, 0.012), 0.010, Mt.piano), Netz(np.array([[-0.105, -0.025, 0.0125], [0.105, -0.025, 0.0125], [0.105, 0.025, 0.0125], [-0.105, 0.025, 0.0125]]), np.tile([0, 0, 1.0], (4, 1)), [[0, 1, 2], [0, 2, 3]], Mt.mirror)]; D = drehung('y', np.pi - 0.25) @ drehung('x', 0.12); return eins([k.bewegt(D, P) for k in q] + [rohr(np.array([np.array(P) + [0, 0.0, 0.012], np.array(P) + [0, 0.03, 0.05], np.array(P) + [0, 0.055, 0.085]]), 0.009, Mt.innen, 8)])
+
+# Große Kabinen (Bus, Lkw): innere Schale mit Boden auf yf, Ausschnitte aus Umrissen: ('s', L (z,y)), ('v', L (x,y)), ('h', L (x,y))
+def schale2(w, yf, off, zv, zh, loch, h=0.03, zus=None, bodenm=Mt.teppich, wand=Mt.innen, himmel=Mt.himmel, yh=1.5):
+    F = w.F; I = lambda P: (lambda f: zus(P, f) if zus else f)(R(R(R(F.F(P) + off, P[:, 2] - zv, 0.02), zh - P[:, 2], 0.02), yf - P[:, 1], 0.03)); q = flaeche(I, (0, yf - 0.06, zh - 0.05), (F.B, F.H + 0.02, zv + 0.05), h, True, wand); q.N = -q.N; q.T = q.T[:, ::-1]
+    for t, L in loch:
+        V = q.V; L = np.asarray(L, float); A, k = (V[:, [2, 1]], V[:, 0] > F.B - off - 0.22) if t == 's' else (V[:, [0, 1]], V[:, 2] > zv - 0.35 - off) if t == 'v' else (V[:, [0, 1]], V[:, 2] < zh + 0.25 + off); d = np.full(len(V), 9.0); d[k] = abstand(A[k], L) + 0.012; d = q.linien(d, (0,)); weg = q.zwischen(d, -9, 0); E = q.rand(weg)[:, ::-1]; E = E[(np.abs(d[E]) < 1e-6).all(1)]; q.ohne(weg)
+        if len(E): q.kragen(E, -q.N * (off - 0.012), wand, 0)
+    d = q.linien(yh - q.V[:, 1], (0,)); q.m[q.zwischen(d, -9, 0)] = himmel; n = q.N[q.T].mean(1); C = q.mitte(); q.m[(n[:, 1] > 0.6) & (C[:, 1] < yh)] = bodenm; return q
+def bussitz(lod=0): # Schalensitz mit Polster und Haltegriff; Ursprung Hüftpunkt
+    n = 0.24
+    def F(P): x, y, z = P.T; f = R(R(np.abs(x) - 0.215, np.abs(y + 0.115 - 0.02 * sst(0, 0.3, z)) - 0.030, 0.025), np.abs(z - 0.13) - 0.235, 0.05); q = dreh2(P, (0, -0.10, -0.12), -n); g = R(R(np.abs(x) - 0.215 + 0.05 * sst(0.45, 0.66, q[:, 1]), np.abs(q[:, 2] + 0.035 - 0.012 * gauss(q[:, 1] - 0.16, 0.12)) - 0.032, 0.025), np.abs(q[:, 1] - 0.31) - 0.34, 0.06); return U(f, g, 0.03)
+    q = flaeche(F, (-0.24, -0.2, -0.45), (0.24, 0.62, 0.4), 0.02 if lod == 0 else 0.04, False, Mt.leder); return eins([q, rohr(np.array([[0, -0.14, 0.1], [0, -0.47, 0.02]]), 0.022, Mt.trim, 8)] + ([zug(np.array([[-0.16, 0.50, -0.30], [-0.13, 0.575, -0.315], [0.13, 0.575, -0.315], [0.16, 0.50, -0.30]]), kreis(0.011, 8), Mt.sattel)] if lod == 0 else []))

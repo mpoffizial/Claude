@@ -1,9 +1,9 @@
 # Anbauteile und Ausstattung: Punkte auf der Außenhaut, Leuchten, Grill, Spiegel, Griffe, Wischer, Kennzeichen, Auspuff, Fenster- und Türlinien
 from form import *
 def strahl(F, P, D, n=70): # vom Startpunkt in Richtung D bis zur Außenhaut
-    P = np.array(P, float).reshape(-1, 3).copy(); D = norm(np.broadcast_to(np.asarray(D, float), P.shape).copy())
+    P = np.array(P, float).reshape(-1, 3).copy(); D = norm(np.broadcast_to(np.asarray(D, float), P.shape).copy()); g = np.where(P[:, :1] < 0, [[-1.0, 1, 1]], [[1.0, 1, 1]]); P = P * g; D = D * g # die Formel gilt nur für x >= 0
     for _ in range(n): f = F.F(P); P = P + D * np.clip(f, -0.04, 0.25)[:, None] * 0.85
-    return P, norm(grad(F.F, P))
+    return P * g, norm(grad(F.F, P)) * g
 def umlauf(F, u, y, k=1.0, hinten=False): # Punkt der Bug- oder Heckrundung zur Koordinate u = x + k * Abstand zur Wagenspitze
     u, y = np.broadcast_arrays(np.asarray(u, float), np.asarray(y, float)); u, y = u.ravel(), y.ravel(); s = -1 if hinten else 1; ze = F.zr if hinten else F.zf; w = np.linspace(-0.25, 1.75, 60); c = ze - s * 0.9; n = len(u); W = np.tile(w, n); Y = np.repeat(y, len(w)); D = np.stack([np.sin(W), W * 0, s * np.cos(W)], 1); P, _ = strahl(F, np.array([0, 0, c]) + D * 1.7 + Y[:, None] * [0, 1, 0], -D); U_ = (P[:, 0] + k * s * (ze - P[:, 2])).reshape(n, -1); a = np.array([np.interp(q, r, w) for q, r in zip(u, U_)]); D = np.stack([np.sin(a), a * 0, s * np.cos(a)], 1); return strahl(F, np.array([0, 0, c]) + D * 1.7 + y[:, None] * [0, 1, 0], -D)
 def fein(L, d=0.02): # Linienzug gleichmäßig unterteilen
@@ -40,14 +40,14 @@ class Bau(Wagen):
     def linie(s, fn, k, **o): s.fuge(s.dist(fn, k), **o)
     def fleck(s, fn, k, m, nur=None): return s.flaeche(s.dist(fn, k), m, nur)
     # Leuchte: Umriss in (u, y); Gehäuse, Lichtleiter und Linsen folgen der Rundung, darüber klare Abdeckung
-    def leuchte(s, L, hinten=False, k=1.0, tief=0.05, r=0.012, wand=Mt.housing, boden=Mt.housing, deckel=Mt.cover, leiter=(), linsen=(), dir=None, z0=1.0):
+    def leuchte(s, L, hinten=False, k=1.0, tief=0.05, r=0.012, wand=Mt.housing, boden=Mt.housing, deckel=Mt.cover, leiter=(), linsen=(), dir=None, z0=1.0, lu=False):
         L = rundweg(L, r); d = s.hinten(L, -z0, k) if hinten else s.vorn(L, z0, k); sg = -1 if hinten else 1
         if s.lod == 2: s.flaeche(d, Mt.tail if hinten else Mt.lens); return
         s.oeffnung(d, tief if s.lod == 0 else 0.012, wand, boden, (0, 0, -sg) if dir is None else dir, deckel=deckel, rund=0.003)
         for g in leiter: # (Punkte (u, y), Breite, Höhe, Material, Tiefe)
             W = np.asarray(g[0], float); W = glattweg(W, 0.018 if s.lod == 0 else 0.05, 0.012); P, N = umlauf(s.F, W[:, 0], W[:, 1], k, hinten); b, h, m, t = g[1:5]; s.teil.append(leiste(P - N * t, N, recht(b / 2, h / 2, min(b, h) * 0.3, 2) if s.lod == 0 else recht(b / 2, h / 2), m))
         for g in linsen: # (x, y, Radius, Material, Tiefe)
-            x, y, ra, m, t = g[:5]; P, N = strahl(s.F, [[x, y, s.F.zf * sg + sg * 0.3 if not hinten else s.F.zr - 0.3]], (0, 0, -sg)); s.linse(P[0] - np.array([0, 0, sg * t]), ra, m, sg)
+            x, y, ra, m, t = g[:5]; P, N = umlauf(s.F, [x], [y], k, hinten) if lu else strahl(s.F, [[x, y, s.F.zf * sg + sg * 0.3 if not hinten else s.F.zr - 0.3]], (0, 0, -sg)); s.linse(P[0] - np.array([0, 0, sg * t]), ra, m, sg)
     def linse(s, c, ra, m=Mt.lens, sg=1, ring=Mt.chrome):
         n = 22 if s.lod == 0 else 10; a = [dreh([(ra * np.sin(t), ra * 0.55 * np.cos(t)) for t in np.linspace(1.45, 0, 6 if s.lod == 0 else 3)][::-1], n, m, hart=0)]
         if s.lod == 0: a.append(dreh([(ra * 0.97, -0.004), (ra * 1.03, 0.008), (ra * 1.12, 0.009), (ra * 1.2, 0.002), (ra * 1.2, -0.03)], n, ring)); a.append(dreh([(ra * 1.22, 0.0), (ra * 1.55, 0.006), (ra * 1.62, -0.004), (ra * 1.62, -0.05)], n, Mt.piano))
@@ -61,7 +61,7 @@ class Bau(Wagen):
         for i in range(lamellen):
             y = y0 + (y1 - y0) * (i + 0.5) / lamellen; X = spanne(L, y)
             if len(X) < 2: continue
-            x0, x1 = max(0.0, X.min()), X.max(); x = np.linspace(x0, x1 + 0.004, 14 if s.lod == 0 else 5); P, _ = strahl(s.F, np.stack([x, x * 0 + y, x * 0 + ze + sg * 0.25], 1), (0, 0, -sg)); P = P - [0, 0, sg * vor]; p = recht(dick / 2, breit / 2, dick * 0.35, 2) if s.lod == 0 else recht(dick / 2, breit / 2); q = zug(P, p[:, ::-1] if False else p, lm, hoch=(0, 0, sg), kappen=False); s.teil.append(q)
+            x0, x1 = max(0.0, X.min()), X.max(); x0 = X.min() if u else x0; x = np.linspace(x0, x1 + 0.004, 14 if s.lod == 0 else 5); P, _ = umlauf(s.F, x, x * 0 + y, u, hinten) if u else strahl(s.F, np.stack([x, x * 0 + y, x * 0 + ze + sg * 0.25], 1), (0, 0, -sg)); P = P - [0, 0, sg * vor]; p = recht(dick / 2, breit / 2, dick * 0.35, 2) if s.lod == 0 else recht(dick / 2, breit / 2); q = zug(P, p[:, ::-1] if False else p, lm, hoch=(0, 0, sg), kappen=False); s.teil.append(q)
         for i in range(senkrecht):
             x = (i + 0.5) / senkrecht * L[:, 0].max(); Y = spanne(L, x, 1)
             if len(Y) < 2: continue

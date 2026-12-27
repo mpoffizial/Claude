@@ -174,7 +174,9 @@ def verdeckung(q, extra=None, n=48, weit=0.9, boden=True, seed=1): # Umgebungsve
     licht = lambda k: ~np.isin(k.m, (1, 26, 38)); B = [q.V[q.T[licht(q)]]] + ([extra.V[extra.T[licht(extra)]]] if extra is not None else []) # Glas lässt Licht durch
     if boden: B.append(np.array([[[-9, 0, -9], [9, 0, 9], [9, 0, -9]], [[-9, 0, -9], [-9, 0, 9], [9, 0, 9]]], float))
     sc = rs.EmbreeScene(); TriangleMesh(sc, np.vstack(B).astype(np.float32)); rg = np.random.default_rng(seed); k = np.arange(n) + 0.5; ph = np.pi * (1 + 5 ** 0.5) * k; cz = np.sqrt(1 - k / n); L = np.stack([np.cos(ph) * np.sqrt(k / n), np.sin(ph) * np.sqrt(k / n), cz], 1)
-    N = q.N; h = np.where(np.abs(N[:, :1]) < 0.7, [[1., 0, 0]], [[0, 1., 0]]); t = norm(np.cross(N, h)); b = np.cross(N, t); ao = np.zeros(len(N)); O = (q.V + N * 0.0025).astype(np.float32)
+    N = q.N; h = np.where(np.abs(N[:, :1]) < 0.7, [[1., 0, 0]], [[0, 1., 0]]); t = norm(np.cross(N, h)); b = np.cross(N, t); ao = np.zeros(len(N)); C = q.V[q.T].mean(1); of = np.zeros((len(N), 3)); za = np.zeros(len(N)) # Messpunkt leicht ins Innere der angrenzenden Dreiecke rücken, sonst verdunkeln Kanten ganze Flächen
+    for j in range(3): e = C - q.V[q.T[:, j]]; e *= np.minimum(1, 0.03 / np.maximum(np.linalg.norm(e, axis=1), 1e-9))[:, None]; np.add.at(of, q.T[:, j], e); np.add.at(za, q.T[:, j], 1)
+    O = (q.V + of / np.maximum(za, 1)[:, None] + N * 0.004).astype(np.float32)
     for d in L: D = (t * d[0] + b * d[1] + N * d[2]).astype(np.float32); r = sc.run(O, D, query='DISTANCE'); ao += np.clip(r / weit, 0, 1) ** 0.7
     return ao / n
 def packe(q, ao): # gleiches Format wie tools/mesher.mjs: pack

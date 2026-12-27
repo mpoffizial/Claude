@@ -11,7 +11,7 @@ def baue_teil(name, lod=0):
     t = time.time(); q = {'lenkrad': lambda: I.lenkrad(lod), 'lenkrad_k': lambda: I.lenkrad(lod, 'klassik'), 'seat': lambda: I.sitz(lod), 'sportsitz': lambda: I.sitz(lod, 'sport'), 'bank': lambda: I.bank(0.66, lod), 'dash': lambda: I.brett(lod, 0.74), 'dash_k': lambda: I.brett(lod, 0.70, stil='klassik')}[name](); v = einfach(q, 200, {0: 0.0012 if 'lenk' not in name else 0.0005, 1: 0.005}[lod], 0.05); r = packe(v, verdeckung(v, n=40, weit=0.25, boden=False)); print('in.' + name, lod, 'P', r['n'], 'D', r['t'], 'roh', len(q.T), '%.1fs' % (time.time() - t), flush=True); return r
 ZIEL = {0: 17000, 1: 5200, 2: 1100}
 def baue(name, lod=0, roh=False): # liefert {'': Karosserie, 'i': Innenraum (nur lod 0)}
-    t = time.time(); w, meta = AUTOS[name](lod); h = w.fertig(); w.q = sauber(eins([h, h.spiegel()] + w.ganz)); w.teil = []; o = {}
+    t = time.time(); w, meta = AUTOS[name](lod); h = w.fertig(); re = getattr(w, 'rechts', None); h2 = re.fertig() if re else h; w.q = sauber(eins([h, h2.spiegel()] + w.ganz)); w.teil = []; o = {}
     if hasattr(w, 'nach') and lod < 2: w.nach(w)
     ih = [q for q in w.innenh]; inn = eins(ih + [q.spiegel() for q in ih] + w.innen) if ih or w.innen else None; t1 = time.time()
     if lod: w.q = eins([w.q] + ([inn] if inn is not None else [])); inn = None
