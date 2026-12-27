@@ -24,5 +24,9 @@ if __name__ == '__main__':
         D = json.load(open(p)); mt = json.load(open(p + '.meta')) if os.path.exists(p + '.meta') else {}
         for k, r in D.items(): L[k] = {**r, 'id': k}
         for k, m in mt.items(): meta[k] = {**{q: v for q, v in meta.get(k, {}).items() if q in ('wx',)}, **m, 'neu': 1}
+    # Straßenmöbel (m.*) baut eine eigene Werkstatt: vorhandene aus dem Ziel übernehmen
+    if os.path.exists(ziel):
+        for r in json.load(open(ziel)):
+            if r['id'].startswith('m.') and r['id'] not in L: L[r['id']] = r
     neu = [packen(r) if not r.get('z') else r for r in L.values()]; open(ziel, 'w').write('[\n' + ',\n'.join([json.dumps({'id': '_meta', 'cars': meta}, separators=(',', ':'))] + [json.dumps(r, separators=(',', ':')) for r in neu]) + '\n]\n')
     print(len(neu), 'Modelle', 'roh %.1f MB' % (sum(r['z'] for r in neu) / 1e6), 'gepackt %.1f MB' % (os.path.getsize(ziel) / 1e6))

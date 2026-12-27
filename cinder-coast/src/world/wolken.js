@@ -90,7 +90,7 @@ export class Wolken {
   // dt: Weltzeit, cam: Kameraposition, stufe: 0..3
   update(dt, cam, stufe) {
     if (!this.vol) this.raum(); this.groesse(stufe); this.t += dt; const g = 9 + 8 * this.w.wind; this.off.x += dt * g * 0.92; this.off.y += dt * g * 0.39; const u = this.u;
-    const a = this.st, sprung = !a || this.t - a.t > 24 || a.L.dot(this.L) < 0.9985 || Math.abs(a.c - this.w.cover) > 0.09 || a.cam.distanceTo(cam) > 1500;
+    const a = this.st, sprung = !a || this.t - a.t > 24 || a.L.dot(this.L) < 0.9985 || Math.abs(a.c - this.w.cover) > 0.25 || a.cam.distanceTo(cam) > 1500;
     if (sprung) { const s = this.st = this.beginn(cam, this.t); this.streifen(this.rt[0], 0, 1); u.tWA.value = this.rt[0].texture; u.tWB.value = this.rt[1].texture; u.uWoB.value.w = 0; this.neu = null; s.i = this.n; }
     else if (!this.neu) this.neu = this.beginn(cam, this.t);
     else if (this.neu.i < this.n) { this.streifen(this.rt[1], this.neu.i++, this.n); }
