@@ -25,5 +25,6 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(4) as ex:
         for (a, i), (s, v) in ex.map(_p, P.values()): D.u8(f'{a}|{i}.s', s); D.u8(f'{a}|{i}.v', np.packbits(v)); kopf['paare'][a + '|' + i] = [int(s.max()), round(float(v.mean()), 2)]
     print(kopf['paare']); fa = sorted({os.path.basename(f)[:-7] for f in glob.glob(AUS + 'roh/*_a.webp')}); kopf['farbe'] = fa; kopf['normale'] = sorted({os.path.basename(f)[:-7] for f in glob.glob(AUS + 'roh/*_n.webp')}); kopf['haut'] = json.load(open(AUS + 'haut.json')); kopf['arr'] = D.a; h = json.dumps(kopf, separators=(',', ':')).encode(); raw = b'CCL1' + np.uint32(len(h)).tobytes() + h + b''.join(D.b); z = gzip.compress(raw, 9); open(ZIEL + 'leute.bin', 'wb').write(z); print('roh', len(raw) // 1024, 'KB, gepackt', len(z) // 1024, 'KB')
+    [os.remove(f) for f in glob.glob(ZIEL + 't/*.webp')]
     for f in glob.glob(AUS + 't/*.webp') + glob.glob(AUS + 'roh/*.webp'): shutil.copy(f, ZIEL + 't/')
     os.system(f'du -sh {ZIEL}t; ls {ZIEL}t | wc -l')
