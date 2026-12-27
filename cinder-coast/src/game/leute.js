@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import { werk } from './koerperbau.js';
 import { mkRig } from './human.js';
 export const L = { H: null, K: null, tex: {}, W: [], neu: new Map(), n: 0, offen: 0 };
-const roh = async (name, id) => { const e = globalThis.document?.getElementById(id); if (e) { const b = atob(e.textContent), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); e.remove(); return u; } const r = await fetch(name); if (!r.ok) throw new Error('Datei fehlt: ' + name); return new Uint8Array(await r.arrayBuffer()); };
+const aus64 = t => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+// eingebettet (eine Datei), als JSON mit Base64 (Web) oder als Rohdatei
+const roh = async (name, id) => { const e = globalThis.document?.getElementById(id); if (e) { const u = aus64(e.textContent); e.remove(); return u; } const r = await fetch(name); if (!r.ok) throw new Error('Datei fehlt: ' + name); return name.endsWith('.json') ? aus64((await r.json()).d) : new Uint8Array(await r.arrayBuffer()); };
 const entpacke = async u => u[0] === 31 && u[1] === 139 ? new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength);
 export async function ladeLeute(onP) {
-  const ab = await entpacke(await roh('leute.bin', 'leute')); onP?.(0.6); L.K = werk(); L.H = L.K.lade(ab);
+  const ab = await entpacke(await roh('leute.json', 'leute')); onP?.(0.6); L.K = werk(); L.H = L.K.lade(ab);
   const n = Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 4) - 2)); try { const url = URL.createObjectURL(new Blob([`const W=(${werk})();onmessage=e=>{const d=e.data;if(d.ab){W.lade(d.ab);return}let r;try{r=W.baue(d.s)}catch(x){postMessage({id:d.id,f:String(x&&x.stack||x)});return}postMessage({id:d.id,r},[r.pos.buffer,r.nor.buffer,r.uv.buffer,r.si.buffer,r.sw.buffer,r.mat.buffer,r.idx.buffer,r.T.buffer])}`], { type: 'text/javascript' })); for (let i = 0; i < n; i++) { const w = new Worker(url); w.offen = 0; w.onmessage = e => { w.offen--; L.offen--; const c = L.neu.get(e.data.id); if (!c) return; if (e.data.f) { console.error('Leute:', e.data.f); fertig(c, L.K.baue(c.s)); } else fertig(c, e.data.r); }; w.onerror = e => { e.preventDefault?.(); w.tot = 1; for (const c of L.neu.values()) if (c.w === w && !c.d) { L.offen--; fertig(c, L.K.baue(c.s)); } }; w.postMessage({ ab }); L.W.push(w); } } catch (e) { console.warn('Hintergrund-Thread nicht möglich', e); }
   onP?.(1);
 }
