@@ -4,10 +4,10 @@ import { U } from './mat.js';
 import { clamp, damp } from '../core/math.js';
 
 export const PRESETS = {
-  niedrig: { scale: 0.7, msaa: 0, fxaa: 1, ao: 0, bloom: 1, rays: 0, shadow: 1, view: 0.55, veg: 0.4, water: 1, dpr: 1, env: 1, probe: 0, mir: 0 },
-  mittel: { scale: 0.85, msaa: 0, fxaa: 1, ao: 1, bloom: 1, rays: 0, shadow: 2, view: 0.8, veg: 0.7, water: 1, dpr: 1.25, env: 1, probe: 64, mir: 384 },
-  hoch: { scale: 1, msaa: 4, fxaa: 0, ao: 1, bloom: 1, rays: 1, shadow: 3, view: 1, veg: 1, water: 2, dpr: 1.5, env: 1, probe: 128, mir: 640 },
-  ultra: { scale: 1, msaa: 4, fxaa: 0, ao: 2, bloom: 1, rays: 1, shadow: 4, view: 1.35, veg: 1.3, water: 2, dpr: 2, env: 1, probe: 256, mir: 1024 },
+  niedrig: { scale: 0.7, msaa: 0, fxaa: 1, ao: 0, bloom: 1, rays: 0, shadow: 1, view: 0.55, veg: 0.4, water: 1, dpr: 1, env: 1, probe: 0, mir: 0, wolken: 0 },
+  mittel: { scale: 0.85, msaa: 0, fxaa: 1, ao: 1, bloom: 1, rays: 0, shadow: 2, view: 0.8, veg: 0.7, water: 1, dpr: 1.25, env: 1, probe: 64, mir: 384, wolken: 1 },
+  hoch: { scale: 1, msaa: 4, fxaa: 0, ao: 1, bloom: 1, rays: 1, shadow: 3, view: 1, veg: 1, water: 2, dpr: 1.5, env: 1, probe: 128, mir: 640, wolken: 2 },
+  ultra: { scale: 1, msaa: 4, fxaa: 0, ao: 2, bloom: 1, rays: 1, shadow: 4, view: 1.35, veg: 1.3, water: 2, dpr: 2, env: 1, probe: 256, mir: 1024, wolken: 3 },
 };
 const SH = [null, { n: 1, size: 1024, r: [34] }, { n: 2, size: 1536, r: [24, 120] }, { n: 3, size: 2048, r: [18, 75, 380] }, { n: 3, size: 3072, r: [20, 95, 560] }];
 // Tonkurve: AgX (aus three.js) mit etwas mehr Kontrast und Farbe, damit Lichter wie bei einer Kamera ausbleichen

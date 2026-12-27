@@ -8,7 +8,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogSun: { value: new THREE.Color(1, 0.8, 0.6) }, uFogP: { value: new THREE.Vector3(0.00022, 0.0045, 1) },
   uNoise: { value: null }, uProbe: { value: null }, uProbeP: { value: new THREE.Vector4(0, 0, 0, 0) }, uProbeB: { value: new THREE.Vector3(0, 30, 7) }, // Spiegelkarte: Mitte + Stärke, Bodenhöhe, gedachter Wandabstand, Stufen
-  uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 },
+  uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 }, uWoD: { value: new THREE.Vector4(0, 0, 0.6, 0) }, uWoE: { value: 6 }, // Wolkenschatten: Zug x/z, Schwelle, Stärke; Kantenschärfe
   // bewegliche Lichtquellen (Mündungsfeuer, Explosionen, Blaulicht) und Scheinwerferkegel
   uPLp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   uSLp: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uSLd: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -1, 0, 0.8)) }, uSLc: { value: Array.from({ length: 3 }, () => new THREE.Vector3()) },
@@ -24,6 +24,9 @@ const C = THREE.ShaderChunk;
 	getDirectionalLightInfo( directionalLights[ 0 ], directLight );
 	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 	ccSh = ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) > 0.0 ) ? ccShadow() : 1.0;
+	#endif
+	#ifdef CC_WOLKE
+	ccSh *= ccWolke( vWPos );
 	#endif
 	directLight.color *= ccSh * ccLoc;
 	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
@@ -72,6 +75,10 @@ uniform sampler2D uLampMap; uniform vec4 uLampRect; uniform vec3 uSunDir, uSunCo
 float hash1( float n ) { return fract( sin( n * 127.1 ) * 43758.5453 ); }
 float hash2( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 vec3 hash3( vec2 p ) { vec3 q = vec3( dot( p, vec2( 127.1, 311.7 ) ), dot( p, vec2( 269.5, 183.3 ) ), dot( p, vec2( 419.2, 371.9 ) ) ); return fract( sin( q ) * 43758.5453 ); }
+#define CC_WOLKE
+uniform vec4 uWoD; uniform float uWoE;
+// Schatten der Haufenwolken: dieselbe Decke wie am Himmel, entlang der Sonne auf den Boden geworfen
+float ccWolke( vec3 wp ) { if ( uWoD.w < 0.01 ) return 1.0; vec2 P = wp.xz + uSunDir.xz / max( uSunDir.y, 0.14 ) * ( 1300.0 - wp.y ) - uWoD.xy; float n = textureLod( uNoise, P / 15000.0, 3.0 ).r * 0.62 + textureLod( uNoise, P / 4300.0 + 0.37, 3.6 ).r * 0.38; return 1.0 - uWoD.w * smoothstep( 0.0, 1.0, ( n - uWoD.z ) * uWoE ); }
 vec3 ccFog( vec3 col, vec3 wp ) {
 	vec3 d = wp - cameraPosition; float dist = length( d ); vec3 v = d / max( dist, 1e-3 );
 	float k = uFogP.y * d.y; float h = abs( k ) > 1e-3 ? ( 1.0 - exp( - k ) ) / k : 1.0 - 0.5 * k;
@@ -82,7 +89,7 @@ vec3 ccFog( vec3 col, vec3 wp ) {
 vec3 ccLamp( vec3 wp, vec3 wn ) {
 	vec2 uv = ( wp.xz - uLampRect.xy ) * uLampRect.zw;
 	if ( uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ) return vec3( 0.0 );
-	vec4 t = texture2D( uLampMap, uv + wn.xz * uLampRect.zw * 1.5 ); float h = wp.y - t.a;
+	vec4 t = texture2D( uLampMap, uv + wn.xz * uLampRect.zw * 2.8 ); float h = wp.y - t.a;
 	return t.rgb * ( ( smoothstep( 13.0, 2.0, h ) + 0.09 * smoothstep( 44.0, 5.0, h ) ) * step( -4.0, h ) * ( 0.55 + 0.45 * wn.y ) * uNight * uLampGain );
 }
 `;
