@@ -7,7 +7,7 @@ export const LINES = {
   auto: ['Mein Wagen! Der ist geleast!', 'He! Aussteigen, sofort!', 'Haltet den Dieb!', 'Das Navi ist noch auf Spanisch, viel Glück!', 'Da liegt mein Mittagessen drin!'],
   unfall: ['Bist du auf Lavaasche ausgerutscht?', 'Das zahlt dir keine Versicherung!', 'Mein schöner Kotflügel!', 'Hast du den Führerschein gewürfelt?'],
   gruss: ['Bom dia! Der Berg raucht heute freundlich.', 'Na, auch auf Kaffeesuche?', 'Schöner Tag zum Nichtstun.', 'Wenn der Wind dreht, riecht es nach Schwefel. Heute nicht.', 'Hübsche Jacke. Nicht von hier, oder?', 'Der Markt hat frische Feigen.', 'Am Riesenrad ist wieder eine Schlange, vergiss es.', 'Meine Katze heißt Magma. Nur so.'],
-  frech: ['Was willst du denn?', 'Such dir ein Hobby.', 'Ich hab heute keine Zeit für Neben­figuren.', 'Schau weiter so, dann ruf ich meine Mutter an.'],
+  frech: ['Was willst du denn?', 'Such dir ein Hobby.', 'Ich hab heute keine Zeit für Nebenfiguren.', 'Schau weiter so, dann ruf ich meine Mutter an.'],
   kampf: ['Du willst Ärger? Bitte sehr!', 'Ich war Schulmeister im Armdrücken!', 'Komm her, du Klappstuhl!'],
   polizei: ['Inselpolizei! Stehen bleiben!', 'Hände hoch, langsam!', 'Zielperson zu Fuß, Richtung Hafen!', 'Letzte Warnung!', 'Er läuft! Nachsetzen!'],
   polSuche: ['Hier war doch eben jemand.', 'Seitenstraße absuchen.', 'Vielleicht ist er schwimmen gegangen.', 'Nichts zu sehen. Weiter.'],
