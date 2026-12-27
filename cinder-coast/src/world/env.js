@@ -15,7 +15,7 @@ export const sunAt = h => { const H = (h - 13) / 24 * 2 * PI, cd = Math.cos(DEC)
 export class Env {
   constructor(eng, sky) {
     this.eng = eng; this.sky = sky; this.time = 9.2; this.day = 1; this.rate = 24 / 2880; this.kind = 'heiter'; this.w = { ...WEATHER.heiter, dust: 0 }; this.left = 420; this.auto = true; this.night = 0; this.wet = 0; this.flash = 0; this.nextBolt = 6; this.onThunder = null; this.keyPow = 1; this.sun = [0, 1, 0];
-    this.last = { t: -99, w: -99, env: -99, el: 9 }; this.clock = 0; this.amb = new THREE.Color(); this.dir = new THREE.Vector3(); this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.hemi.layers.enable(1); this.hemi.layers.enable(2); eng.scene.add(this.hemi);
+    this.last = { t: -99, w: -99, env: -99, el: 9 }; this.clock = 0; this.amb = new THREE.Color(); this.dir = new THREE.Vector3(); this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.hemi.layers.enable(1); this.hemi.layers.enable(2); this.hemi.layers.enable(3); eng.scene.add(this.hemi);
   }
   set(kind, now) { if (!WEATHER[kind]) return; this.kind = kind; this.left = 300 + Math.random() * 400; if (now) { Object.assign(this.w, { dust: 0 }, WEATHER[kind]); this.wet = WEATHER[kind].rain ? 1 : 0; this.last.t = -99; } }
   setTime(h) { this.time = ((h % 24) + 24) % 24; this.last.t = -99; }

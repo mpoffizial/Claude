@@ -4,10 +4,10 @@ import { U } from './mat.js';
 import { clamp, damp } from '../core/math.js';
 
 export const PRESETS = {
-  niedrig: { scale: 0.7, msaa: 0, fxaa: 1, ao: 0, bloom: 1, rays: 0, shadow: 1, view: 0.55, veg: 0.4, water: 1, dpr: 1, env: 1 },
-  mittel: { scale: 0.85, msaa: 0, fxaa: 1, ao: 1, bloom: 1, rays: 0, shadow: 2, view: 0.8, veg: 0.7, water: 1, dpr: 1.25, env: 1 },
-  hoch: { scale: 1, msaa: 4, fxaa: 0, ao: 1, bloom: 1, rays: 1, shadow: 3, view: 1, veg: 1, water: 2, dpr: 1.5, env: 1 },
-  ultra: { scale: 1, msaa: 4, fxaa: 0, ao: 2, bloom: 1, rays: 1, shadow: 4, view: 1.35, veg: 1.3, water: 2, dpr: 2, env: 1 },
+  niedrig: { scale: 0.7, msaa: 0, fxaa: 1, ao: 0, bloom: 1, rays: 0, shadow: 1, view: 0.55, veg: 0.4, water: 1, dpr: 1, env: 1, probe: 0 },
+  mittel: { scale: 0.85, msaa: 0, fxaa: 1, ao: 1, bloom: 1, rays: 0, shadow: 2, view: 0.8, veg: 0.7, water: 1, dpr: 1.25, env: 1, probe: 64 },
+  hoch: { scale: 1, msaa: 4, fxaa: 0, ao: 1, bloom: 1, rays: 1, shadow: 3, view: 1, veg: 1, water: 2, dpr: 1.5, env: 1, probe: 128 },
+  ultra: { scale: 1, msaa: 4, fxaa: 0, ao: 2, bloom: 1, rays: 1, shadow: 4, view: 1.35, veg: 1.3, water: 2, dpr: 2, env: 1, probe: 256 },
 };
 const SH = [null, { n: 1, size: 1024, r: [34] }, { n: 2, size: 1536, r: [24, 120] }, { n: 3, size: 2048, r: [18, 75, 380] }, { n: 3, size: 3072, r: [20, 95, 560] }];
 // Tonkurve: AgX (aus three.js) mit etwas mehr Kontrast und Farbe, damit Lichter wie bei einer Kamera ausbleichen
@@ -72,7 +72,7 @@ void main() { vec2 uv = vUv; if ( uDrug > 0.0 ) uv += vec2( sin( uv.y * 9.0 + uT
     const o = this.q; this.q = { ...o, ...q }; const s = SH[this.q.shadow];
     if (!this.lights.length || q.shadow !== undefined && q.shadow !== o.shadow) {
       for (const l of this.lights) { this.scene.remove(l, l.target); l.shadow.map?.dispose(); l.dispose(); } this.lights = [];
-      const n = s ? s.n : 1; for (let i = 0; i < n; i++) { const l = new THREE.DirectionalLight(0xffffff, i ? 0 : 1); l.castShadow = !!s; l.layers.enable(1); if (s) { l.shadow.mapSize.set(s.size, s.size); l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; const c = l.shadow.camera, R = s.r[i]; Object.assign(c, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 1400 }); c.updateProjectionMatrix(); c.userData.cascade = i; l.shadow.normalBias = [0.025, 0.09, 0.45][i]; l.shadow.bias = [-0.00006, -0.00012, -0.0003][i]; l.shadow.radius = [2.2, 1.6, 1][i]; l.userData = { R, i, pos: new THREE.Vector3(1e9, 0, 0), dir: new THREE.Vector3() }; } this.scene.add(l, l.target); this.lights.push(l); }
+      const n = s ? s.n : 1; for (let i = 0; i < n; i++) { const l = new THREE.DirectionalLight(0xffffff, i ? 0 : 1); l.castShadow = !!s; l.layers.enable(1); l.layers.enable(3); if (s) { l.shadow.mapSize.set(s.size, s.size); l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; const c = l.shadow.camera, R = s.r[i]; Object.assign(c, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 1400 }); c.updateProjectionMatrix(); c.userData.cascade = i; l.shadow.normalBias = [0.025, 0.09, 0.45][i]; l.shadow.bias = [-0.00006, -0.00012, -0.0003][i]; l.shadow.radius = [2.2, 1.6, 1][i]; l.userData = { R, i, pos: new THREE.Vector3(1e9, 0, 0), dir: new THREE.Vector3() }; } this.scene.add(l, l.target); this.lights.push(l); }
       this.scene.traverse(m => { if (m.material) for (const k of [].concat(m.material)) k.needsUpdate = true; });
     }
     this.r.shadowMap.enabled = !!s; const f = this.mFinal, set = (k, v) => { if (!!f.defines[k] !== !!v) { if (v) f.defines[k] = 1; else delete f.defines[k]; f.needsUpdate = true; } }; set('AO', this.q.ao); set('RAYS', this.q.rays); set('MBLUR', this.q.mblur); this.mAO.defines.N = this.q.ao > 1 ? 16 : 9; this.mAO.needsUpdate = true; this.setsDof = v => set('DOF', v); this.resize(true);

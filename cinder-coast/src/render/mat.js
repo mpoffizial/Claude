@@ -7,7 +7,8 @@ export const U = {
   uLampMap: { value: null }, uLampRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uLampGain: { value: 1 },
   uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogSun: { value: new THREE.Color(1, 0.8, 0.6) }, uFogP: { value: new THREE.Vector3(0.00022, 0.0045, 1) },
-  uNoise: { value: null }, uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 },
+  uNoise: { value: null }, uProbe: { value: null }, uProbeP: { value: new THREE.Vector4(0, 0, 0, 0) }, uProbeB: { value: new THREE.Vector3(0, 30, 7) }, // Spiegelkarte: Mitte + Stärke, Bodenhöhe, gedachter Wandabstand, Stufen
+  uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 },
   // bewegliche Lichtquellen (Mündungsfeuer, Explosionen, Blaulicht) und Scheinwerferkegel
   uPLp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   uSLp: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uSLd: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, -1, 0, 0.8)) }, uSLc: { value: Array.from({ length: 3 }, () => new THREE.Vector3()) },
@@ -49,6 +50,21 @@ float ccSh = 1.0;
 `;
 }
 
+// Spiegelungen: Umgebung aus der lokalen Würfelkarte, sonst Himmel
+{
+  const a = 'return envMapColor.rgb * envMapIntensity;', k = C.envmap_physical_pars_fragment.indexOf('vec3 getIBLRadiance('), i = C.envmap_physical_pars_fragment.indexOf(a, k); if (k < 0 || i < 0) throw new Error('three.js: Umgebungsblock nicht gefunden');
+  const s = C.envmap_physical_pars_fragment; C.envmap_physical_pars_fragment = s.slice(0, i) + 'return ccSpiegel( reflectVec, roughness, envMapColor.rgb * envMapIntensity );' + s.slice(i + a.length);
+  C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment.replace('#ifdef USE_ENVMAP', '#ifndef CC_PROBE\nvec3 ccSpiegel( vec3 d, float r, vec3 c ) { return c; }\n#endif\n#ifdef USE_ENVMAP');
+}
+const PROBE = /* glsl */`
+#define CC_PROBE
+uniform samplerCube uProbe; uniform vec4 uProbeP; uniform vec3 uProbeB; vec4 ccEnvK = vec4( 1.0, 1.0, 1.0, 0.0 );
+// c: Himmelsspiegelung als Rückfall. Der Strahl trifft den Boden oder eine gedachte Häuserwand rund um die Kartenmitte
+vec3 ccSpiegel( vec3 R, float r, vec3 c ) {
+	c *= ccEnvK.rgb; if ( uProbeP.w < 0.01 || r > 0.78 ) return c; vec3 o = vWPos - uProbeP.xyz; float q = uProbeB.y, l = length( o.xz ); float w = smoothstep( q * 1.9, q * 1.05, l ) * smoothstep( 0.78, 0.5, r ) * smoothstep( 60.0, 25.0, abs( o.y ) ) * uProbeP.w; if ( w < 0.004 ) return c;
+	float a = dot( R.xz, R.xz ) + 1e-5, b = dot( o.xz, R.xz ), k = max( q, l * 1.05 ), t = ( - b + sqrt( max( b * b - a * ( l * l - k * k ), 0.0 ) ) ) / a; t = min( t, 400.0 ); if ( R.y < -0.002 ) { float g = ( uProbeB.x - vWPos.y ) / R.y; if ( g > 0.0 ) t = min( t, g ); }
+	return mix( c, textureLod( uProbe, o + R * t, uProbeB.z * r * ( 1.7 - 0.7 * r ) ).rgb, w ); }
+`;
 export const GLSL_COMMON = /* glsl */`
 uniform float uTime, uNight, uWet, uRain, uLampGain, uLightning; uniform vec2 uWind;
 uniform sampler2D uLampMap; uniform vec4 uLampRect; uniform vec3 uSunDir, uSunCol, uFogCol, uFogSun, uFogP; uniform sampler2D uNoise;
@@ -102,7 +118,7 @@ ${h.vWorld || ''}
 vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', (h.vm ? '#define CC_VM\n' : '') + '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = ccW;\n' + (h.vShadow || '') + '\n#ifdef CC_VM\nworldPosition.xyz += uSunDir * 1.15;\n#endif\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${DYN}\n${h.fPars || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${PROBE}\n${DYN}\n${h.fPars || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat ccAO = 1.0; float ccWetK = 1.0;\n${h.fColor || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${h.fRough || ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal || ''}\nvec3 ccN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );${h.wet ? WET : ''}`)

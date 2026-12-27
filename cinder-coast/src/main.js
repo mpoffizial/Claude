@@ -6,6 +6,7 @@ import { World } from './world/world.js';
 import * as layout from './world/layout.js';
 import { loadModels, geo } from './core/assets.js';
 import { ladeLeute, ladeBilder, warte } from './game/leute.js';
+import { ladeFlaechen } from './render/flaechen.js';
 import { Settings } from './core/settings.js';
 import { Input } from './core/input.js';
 import { Game } from './game/game.js';
@@ -40,8 +41,8 @@ async function start(data = {}) {
   const canvas = $('c'), root = $('wurzel'); let ti = Math.floor(Math.random() * LADE.length); const tip = () => { const e = $('tipp'); if (e) e.textContent = LADE[ti++ % LADE.length]; }; tip(); const tt = setInterval(tip, 5200); let eng;
   try { eng = new Engine(canvas); if (!eng.r.capabilities.isWebGL2 && !eng.r.getContext().texStorage2D) throw new Error('WebGL 2 fehlt'); } catch (e) { console.error(e); clearInterval(tt); fail('Dieser Browser kann die 3D-Grafik nicht starten.', 'Schalte die Hardwarebeschleunigung in den Browser-Einstellungen ein oder nimm einen aktuellen Browser.'); return; }
   try {
-    const set = new Settings(), input = new Input(canvas, set), world = new World(eng); await step(0.01, 'Modelle werden geladen'); const malen = (a, b) => k => { pos = Math.max(pos, a + k * (b - a)); paintBar(); }; await loadModels(malen(0.01, 0.17)); await step(0.17, 'Leute ziehen sich an'); await ladeLeute(malen(0.17, 0.2)); { const v = set.v.preset, klein = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820; await ladeBilder(eng, TEST ? Q.get('q') || 'hoch' : v === 'auto' ? (klein ? 'mittel' : 'hoch') : v, malen(0.2, 0.28)); } await step(0.28, 'Himmel');
-    for await (const [n, k] of world.build()) await step(0.28 + k * 0.5, n);
+    const set = new Settings(), input = new Input(canvas, set), world = new World(eng); await step(0.01, 'Modelle werden geladen'); const malen = (a, b) => k => { pos = Math.max(pos, a + k * (b - a)); paintBar(); }; await loadModels(malen(0.01, 0.17)); await step(0.17, 'Leute ziehen sich an'); await ladeLeute(malen(0.17, 0.2)); { const v = set.v.preset, klein = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820; await ladeBilder(eng, TEST ? Q.get('q') || 'hoch' : v === 'auto' ? (klein ? 'mittel' : 'hoch') : v, malen(0.2, 0.25)); await step(0.25, 'Straßen werden gepflastert'); await ladeFlaechen(eng, TEST ? Q.get('q') || 'hoch' : v === 'auto' ? (klein ? 'mittel' : 'hoch') : v, malen(0.25, 0.3)); } await step(0.3, 'Himmel');
+    for await (const [n, k] of world.build()) await step(0.3 + k * 0.48, n);
     const map = new IslandMap(Math.min(1, eng.r.capabilities.maxTextureSize / 4096)); await step(0.79, 'Karte wird gezeichnet'); await map.paint(k => step(0.79 + k * 0.08)); await document.fonts?.ready;
     const G = new Game(eng, world, set, input), audio = G.audio = new Audio(G); { let t = performance.now(); if (!TEST || Q.has('ton')) for (const k of audio.prep()) if (performance.now() - t > 40) { await step(0.88 + k * 0.04, 'Klänge werden berechnet'); t = performance.now(); } } await step(0.92, 'Leute steigen aus dem Bus'); G.use('police', new Police(G)); G.use('marks', new Marks(G)); G.use('items', new Items(G)); const flow = new Flow(G); G.use('places', new Places(G)); G.use('missions', new Missions(G)); G.use('acts', new Acts(G)); G.use('nav', new Nav(G)); G.use('flow', flow); G.use('leben', new Stadtleben(G));
     const ui = new UI(G, root, map), touch = new Touch(G, root), menu = new Menu(G, root, map), phone = new Phone(G, root); void new Photo(G, root); const demo = new Demo(G), tips = new Tips(G); G.touchFigure = () => { ui.wepId = null; };
