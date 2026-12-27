@@ -61,7 +61,7 @@ export const strideLen = v => { const run = sstep(2.1, 3.7, v), spr = sstep(4.8,
 export const gunHands = (P, G, sup, kind, o = {}) => {
   const g = v => qrot(V(), G.q, v), at = v => { const r = g(v); return [G.p[0] + r[0], G.p[1] + r[1], G.p[2] + r[2]]; }; const f = g(nrm([0.04, kind === 'gewehr' ? -0.3 : -0.12, 1])), th = g([0.05, 1, 0.12]);
   if (o.right !== 0) { P.shrug(-1, o.sh ?? 0.12, 0.02); P.arm(-1, at([-0.028, 0.012, -0.078]), g([-0.75, -0.75, -0.25]), f, th, 1.45); }
-  if (sup && o.left !== 0) { P.shrug(1, o.shL ?? 0.32, 0.02); if (kind === 'pistole') P.arm(1, at([0.036, -0.02, -0.055]), g([0.8, -0.8, -0.1]), g(nrm([-0.35, -0.12, 1])), g([0.1, 1, 0.2]), 1.35); else P.arm(1, at([0.045, sup[1] - 0.065, sup[2] - 0.07]), g([0.65, -1, -0.1]), g(nrm([-0.5, 0.35, 0.78])), g(nrm([0.8, 0.1, 0.5])), 1.15); } return at; };
+  if (sup && o.left !== 0) { P.shrug(1, o.shL ?? 0.32, 0.02); if (kind === 'pistole') P.arm(1, at([0.036, -0.02, -0.055]), g([0.8, -0.8, -0.1]), g(nrm([-0.35, -0.12, 1])), g([0.1, 1, 0.2]), 1.35); else { const e = o.under ?? 0.0235; P.arm(1, at([0.07, sup[1] - e - 0.0215, sup[2] - 0.045]), g([0.7, -1, -0.15]), g(nrm([-0.84, 0.1, 0.53])), g(nrm([0.5, 0.22, 0.84])), 1.5); } } return at; };
 export function gunFrame(G, dir, up = [0, 1, 0]) { // Lauf entlang dir
   const z = nrm(dir.slice()), k = dot(up, z), y = nrm([up[0] - z[0] * k, up[1] - z[1] * k, up[2] - z[2] * k]); return qbasis(G.q, y, z); }
 export function sit(P, o) { // Sitzen: Hüfthöhe hy, Füße vorn, Hände am Lenkrad (oder frei)
