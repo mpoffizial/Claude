@@ -10,11 +10,13 @@ export class Input {
     on(canvas, 'mousedown', e => { if (this.capture) { e.preventDefault(); const f = this.capture; this.capture = null; f('Mouse' + e.button); return; } this.mode = 'maus'; if (!this.ui) { if (!this.locked) this.lock(); this.raw.add('Mouse' + e.button); } this.drag = true; }); on(window, 'mouseup', e => { this.raw.delete('Mouse' + e.button); this.drag = false; }); on(window, 'contextmenu', e => { if (!this.ui || e.target === canvas) e.preventDefault(); });
     on(window, 'mousemove', e => { this.cx = e.clientX; this.cy = e.clientY; if (this.ui) { this.px += e.movementX || 0; this.py += e.movementY || 0; return; } if (this.locked || this.drag || this.free) { let a = e.movementX || 0, b = e.movementY || 0; if (Math.abs(a) > 400 || Math.abs(b) > 400) return; this.px += a; this.py += b; const s = 0.00215 * this.sens(); this.lx += a * s; this.ly += b * s; } });
     on(window, 'wheel', e => { if (this.capture) { const f = this.capture; this.capture = null; f(e.deltaY > 0 ? 'WheelDown' : 'WheelUp'); return; } if (this.ui) return; this.wheelAcc += Math.sign(e.deltaY); this.zoom = (this.zoom || 0) + Math.sign(e.deltaY); }, { passive: true });
-    on(document, 'pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (this.locked && !l && !this.ui) this.onUnlock?.(); this.locked = l; }); on(document, 'pointerlockerror', () => { this.noLock = true; this.free = true; });
+    on(document, 'pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (this.locked && !l && !this.ui) this.onUnlock?.(); this.locked = l; if (l) { this.had = true; this.free = false; } }); on(document, 'pointerlockerror', () => this.lockBad());
     on(window, 'touchstart', () => { this.mode = 'touch'; }, { passive: true }); on(window, 'gamepadconnected', () => { this.mode = 'pad'; });
   }
   sens() { const v = this.set.v; return (this.aiming ? v.sensAim * v.sens * 0.75 : v.sens) * (this.zoomK || 1); }
-  lock() { if (this.noLock || this.mode === 'touch') return; try { const p = this.c.requestPointerLock?.(); p?.catch?.(() => { this.noLock = true; this.free = true; }); } catch { this.noLock = true; this.free = true; } }
+  lock() { if (this.noLock || this.locked || this.mode === 'touch') return; try { const p = this.c.requestPointerLock?.(); p?.catch?.(() => this.lockBad()); } catch { this.lockBad(); } }
+  // Abgelehnt: Browser sperren die Maus nach Escape kurz. Frei weiterdrehen und später noch einmal bitten
+  lockBad() { const n = performance.now(); if (n - (this.badT || -1e4) < 60) return; this.badT = n; this.free = true; if (!this.had && (this.bad = (this.bad || 0) + 1) > 2) { this.noLock = true; return; } clearTimeout(this.lockT); this.lockT = setTimeout(() => { if (!this.ui && !this.locked) this.lock(); }, 1400); }
   unlock() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch { /* egal */ } }
   is(a) { return !!this.dn[a]; } hit(a) { if (!this.pr[a]) return false; this.pr[a] = false; return true; } up(a) { return !!this.rl[a]; }
   // Menüs und Karten blockieren die Spielsteuerung
