@@ -26,8 +26,8 @@ export class Run {
   obj(t, s = '') { this.txt = t; this.sub = s; if (t) this.G.audio?.ui('ziel'); }
   chat(...L) { this.lines.push(...L); }
   said() { return () => !this.lines.length && !(this.lT > 0); }
-  speak(dt) { if (this.lT > 0) { this.lT -= dt; if (this.lT > 0) return; const q = this.talker; if (q && q.a.act === 'reden') q.a.act = null; } if (!this.lines.length) return; const [w, t, s] = this.lines.shift(); if (!t) { this.lT = w; return; } this.lT = s || 1.5 + t.length * 0.056; this.G.ui.say(w, t, this.lT); const q = this.npcs[w]; this.talker = q; if (q && !q.dead && !q.ride && !q.alarm) q.a.act = 'reden'; this.G.audio?.talk?.(w, t, this.lT, q); }
-  hush() { this.lines.length = 0; this.lT = 0; this.G.ui.say('', ''); }
+  speak(dt) { if (this.lT > 0) { this.lT -= dt; if (this.lT > 0) return; if (this.G.audio?.talking() && this.talkX > 0) { this.talkX -= dt; this.lT = 0.001; return; } const q = this.talker; if (q && q.a.act === 'reden') q.a.act = null; } if (!this.lines.length) return; const [w, t, s] = this.lines.shift(); if (!t) { this.lT = w; return; } this.lT = s || 1.5 + t.length * 0.056; this.talkX = 4; this.G.ui.say(w, t, this.lT); const q = this.npcs[w]; this.talker = q; if (q && !q.dead && !q.ride && !q.alarm) q.a.act = 'reden'; this.G.audio?.talk?.(w, t, this.lT, q); }
+  hush() { this.G.audio?.hush(); this.lines.length = 0; this.lT = 0; this.G.ui.say('', ''); }
   // ---- Orte ----
   mark(x, z, o = {}) { const m = this.G.marks.add({ x, z, y: o.y ?? gy(x, z, 400), r: 2.2, ...o }); this.marks.push(m); return m; }
   clearMarks() { for (const m of this.marks) m.remove(); this.marks = []; this.tg = []; this.G.nav.target(null); }
