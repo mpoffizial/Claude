@@ -70,6 +70,17 @@ def rockgewichte(P, W, f, weit=1.): # Rockstoff folgt beiden Beinen weich statt 
     def st(a, b, v): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
     a = st(yh + .9, yh - 1.3, y); ue = st(yh + 1.3, yh + .5, y); h = np.array([np.abs(x[np.abs(y - q) < .35]).max() if (np.abs(y - q) < .35).any() else 1. for q in np.linspace(y.min(), yh + 1, 40)]); hb = np.interp(y, np.linspace(y.min(), yh + 1, 40), h); bx = np.maximum(.42 * hb, .7) * weit; l = st(-bx, bx, x); s = .5 * st(yk + 1., yk - 1.2, y); b = .93 * a
     N = np.zeros_like(W); N[:, KI['hips']] = 1 - b; N[:, KI['thighL']] = b * l * (1 - s); N[:, KI['thighR']] = b * (1 - l) * (1 - s); N[:, KI['shinL']] = b * l * s; N[:, KI['shinR']] = b * (1 - l) * s; return W * (1 - ue)[:, None] + N * ue[:, None]
+def schrittgewichte(P, W, f, tri): # Stoff zwischen den Beinen folgt beiden Oberschenkeln gemeinsam (sonst reißt er im Sitzen auseinander)
+    X = VB[f][:NB]; yh = gelenke(VB[f])['upperleg01.L____head'][1]; yc = X[(np.abs(X[:, 0]) < .12) & (X[:, 1] < yh + .5) & (X[:, 1] > yh - 2.5)][:, 1].min(); x, y = P[:, 0], P[:, 1]
+    def st(a, b, v): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+    hoch = st(yc - .75, yc - .05, y) * (1 - st(yc + .75, yc + 1.7, y)); nah = (np.abs(x) < 2.4) & (hoch > 0)
+    if nah.sum() < 9: return W, yc
+    W = W.copy(); L, R = KI['thighL'], KI['thighR']; b = W[:, L] + W[:, R]; m = (1 - st(.06, .8, np.abs(x))) * hoch; unten = 1 - st(yc + .1, yc + 1., y); b2 = b * (1 - m) + (.24 + .12 * unten) * m; l = st(-.55, .55, x); l0 = np.where(b > 1e-4, W[:, L] / np.maximum(b, 1e-4), l); kl = np.maximum(m, hoch * (1 - st(.45, .8, np.abs(x)))); l1 = l0 * (1 - kl) + l * kl
+    rest = np.maximum(1 - b, 1e-6); f_ = (1 - b2) / rest; W *= f_[:, None]; W[:, L] = b2 * l1; W[:, R] = b2 * (1 - l1); W[:, KI['hips']] += np.maximum(0, 1 - W.sum(1))
+    # weich verlaufen lassen
+    import scipy.sparse as sp; a = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]); wl = np.unique(np.round(P, 4), axis=0, return_inverse=True)[1].ravel(); ng = wl.max() + 1; a = wl[a]; A = sp.coo_matrix((np.ones(len(a) * 2), (np.r_[a[:, 0], a[:, 1]], np.r_[a[:, 1], a[:, 0]])), shape=(ng, ng)).tocsr(); A.data[:] = 1; D = np.maximum(np.asarray(A.sum(1)).ravel(), 1)[:, None]; g = np.zeros((ng, W.shape[1])); g[wl] = W; h = np.zeros(ng); h[wl] = hoch * (1 - st(.7, 1.3, np.abs(x))) * .5
+    for _ in range(6): g += (A @ g / D - g) * h[:, None]
+    g = g[wl]; return g / g.sum(1, keepdims=True), yc
 def fertig(id, m, tex, ziele=(4200, 1000, 300, 100), weit=1.3, art='stoff', saumbreite=.16, saumtiefe=.05, dichte=None, res=RES, ohne_saum=False, rauh=.8, extra=None, zone=None, rock=0, anker=None, offen=False, uw=.5, eigen=None, ao_min=None):
     f = m['sex']; os.makedirs(AUS + 'roh', exist_ok=True)
     if not ohne_saum: m = saum(m, saumbreite, saumtiefe)
@@ -84,12 +95,15 @@ def fertig(id, m, tex, ziele=(4200, 1000, 300, 100), weit=1.3, art='stoff', saum
     u = np.unique(np.concatenate([x.ravel() for x in g])); neu = np.full(len(src), -1); neu[u] = np.arange(len(u)); g = [neu[x] for x in g]
     for i in (1, 2, 3):
         if len(g[i]) > len(g[i - 1]): g[i] = g[i - 1]
-    src = src[u]; pos = pos[u]; ak = pos if anker is None else anker(pos, src, m); r, w, off = (*ak, None) if isinstance(ak, tuple) else binden(ak, f); off = off if anker is None else pos - (koerperdaten()['VX'][f][r] * w[:, :, None]).sum(1); W = m['ex']['W'][src]; W = rockgewichte(pos, W, f) if rock else W; va = verdeckt([szene(f), sz], pos, N[src], 48, 1.6, .012); va = np.maximum(va, ao_min(pos)) if ao_min else va; cov = [np.full(len(koerperdaten()['vp']), 255, np.uint8) if offen else abdeckung(sz, x, weit, eigen) if x == f else None for x in (0, 1)]
+    src = src[u]; pos = pos[u]; ak = pos if anker is None else anker(pos, src, m); r, w, off = (*ak, None) if isinstance(ak, tuple) else binden(ak, f); off = off if anker is None else pos - (koerperdaten()['VX'][f][r] * w[:, :, None]).sum(1); W = m['ex']['W'][src]; W, yc = (rockgewichte(pos, W, f), None) if rock else schrittgewichte(pos, W, f, g[0]) if art == 'stoff' else (W, None); va = verdeckt([szene(f), sz], pos, N[src], 48, 1.6, .012); va = np.maximum(va, ao_min(pos)) if ao_min else va; cov = [np.full(len(koerperdaten()['vp']), 255, np.uint8) if offen else abdeckung(sz, x, weit, eigen) if x == f else None for x in (0, 1)]
     o = 1 - f; p2 = (koerperdaten()['VX'][o][r] * w[:, :, None]).sum(1) + off
     if not offen: cov[o] = abdeckung(Strahl(p2, g[0]), o, weit, eigen)
     if rock: # Beine unter dem Rock: nur nahe am Saum sichtbar, darüber nie
         k = koerperdaten(); ys = pos[:, 1].min()
         for x in (0, 1): Y = k['VX'][x][:, 1][k['vp']]; X_ = np.abs(k['VX'][x][:, 0][k['vp']]); dy = (k['VX'][x][:int(k['g0']), 1].max() - k['VX'][f][:int(k['g0']), 1].max()) * .5; q = (Y > ys + dy + rock) & (Y < gelenke(VB[x])['upperleg01.L____head'][1] + .5) & (X_ < 2.4); cov[x][q] = 0
+    if yc is not None and pos[:, 1].min() < yc - .8 and not offen: # Hosen: zwischen Bund und Saum ist nie Haut zu sehen
+        k = koerperdaten(); ys = pos[:, 1].min(); yt = pos[:, 1].max()
+        for x in (0, 1): dy = (gelenke(VB[x])['upperleg01.L____head'][1] - gelenke(VB[f])['upperleg01.L____head'][1]); Y = k['VX'][x][:, 1][k['vp']]; X_ = np.abs(k['VX'][x][:, 0][k['vp']]); q = (Y > ys + dy + .5) & (Y < min(yt, gelenke(VB[f])['upperleg01.L____head'][1] + .55) + dy - .3) & (X_ < 2.4); cov[x][q] = 0
     extra = extra(pos, src, m) if callable(extra) else extra
     np.savez(AUS + f'roh/{id}.npz', pos=pos, r=r, w=w, off=off, uv=s['uv'][u], W=W, ao=va, cov=np.stack(cov), sex=f, art=art, rauh=rauh, sc=sc, hell=hz, **{f'L{i}': x for i, x in enumerate(g)}, **(extra or {}))
     q = np.dstack([nor[:, :, 0] * .5 + .5, nor[:, :, 1] * .5 + .5, ao]); webp(AUS + f'roh/{id}_a.webp', alb, 88 if zone is None else 90); webp(AUS + f'roh/{id}_n.webp', q, 88)

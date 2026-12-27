@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { U } from '../render/mat.js';
 import { PRESETS } from '../render/engine.js';
 import { FX } from './fx.js';
+import { Requisiten } from '../render/requisiten.js';
+import { gy } from './actor.js';
 import { Vehicles } from './vehicles.js';
 import { Combat, explode } from './combat.js';
 import { Player } from './player.js';
@@ -15,7 +17,7 @@ export class Game {
   constructor(eng, world, set, input) {
     Object.assign(this, { eng, world, set, input, scene: eng.scene, cam: eng.cam, paused: false, cut: null, frozen: false, hurt: 0, flashed: 0, lookDx: 0, lookDy: 0, clock: 0, money: 500, trafficK: 1, extraLights: [], sheltered: 0, slow: 1, who: 'nika', stats: { km: 0, foot: 0, arrests: 0, deaths: 0, wrecks: 0, jumps: 0, best: 0, missions: 0, play: 0 } });
     this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.diff = { in: 0.42, car: 0.8 };
-    this.peds = new Peds(this); this.fx = new FX(this); this.veh = new Vehicles(this); this.combat = new Combat(this); this.player = new Player(this, castLook(this.who)); this.player.perk = CAST[this.who].perk; this.focus = new THREE.Vector3(); world.focus = this.focus; this.applySettings(); set.on(id => this.applySettings(id)); this.mods = [];
+    this.req = new Requisiten(this.scene, gy); this.peds = new Peds(this); this.fx = new FX(this); this.veh = new Vehicles(this); this.combat = new Combat(this); this.player = new Player(this, castLook(this.who)); this.player.perk = CAST[this.who].perk; this.focus = new THREE.Vector3(); world.focus = this.focus; this.applySettings(); set.on(id => this.applySettings(id)); this.mods = [];
   }
   use(k, m) { this[k] = m; this.mods.push(m); return m; }
   sees(x, y, z) { return this.fr.containsPoint(V.set(x, y, z)); }
@@ -31,18 +33,18 @@ export class Game {
   applyGfx(dpr) { const v = this.set.v, aa = { aus: [0, 0], fxaa: [0, 1], msaa2: [2, 0], msaa4: [4, 0], msaa8: [8, 0] }[v.aa] || [4, 0]; this.eng.setQuality({ scale: v.scale, msaa: aa[0], fxaa: aa[1], shadow: +v.shadow, ao: +v.ao, water: +v.water, view: v.view, veg: v.veg, rays: v.rays ? 1 : 0, bloom: v.bloom, mblur: v.mblur ? 1 : 0, dpr }); this.applyGame(); }
   applyGame() { const v = this.set.v, env = this.world.env; if (env) { env.rate = 24 / (+v.dayLen * 60); env.auto = v.wxAuto && !this.wxLock; } this.diff = { leicht: { in: 0.26, car: 0.55, acc: 0.6 }, normal: { in: 0.42, car: 0.8, acc: 0.85 }, schwer: { in: 0.68, car: 1, acc: 1.15 } }[v.diff] || { in: 0.42, car: 0.8, acc: 0.85 }; }
   // Startpunkt laden, Umgebung füllen
-  begin(x, z, yaw) { this.player.teleport(x, z, yaw); this.focus.set(this.player.x, this.player.y, this.player.z); this.cam.position.set(x, this.player.y + 2, z); this.player.camera(0.016); this.cull(); this.veh.parked(this.focus); this.veh.traffic(this.focus, true); this.peds.fill?.(true); }
+  begin(x, z, yaw) { this.player.teleport(x, z, yaw); this.focus.set(this.player.x, this.player.y, this.player.z); this.cam.position.set(x, this.player.y + 2, z); this.player.camera(0.016); this.cull(); this.veh.parked(this.focus); this.veh.traffic(this.focus, true); this.peds.fill?.(true); this.leben?.neu(); }
   cull() { this.pm.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); }
   // Bewegung und Verhalten; bei wenigen Bildern pro Sekunde in zwei Schritten
   sim(dt) {
     const P = this.player; this.dt = dt; this.clock += dt; this.stats.play += dt; P.update(dt); this.veh.update(dt); if (P.veh) { P.x = P.veh.x; P.z = P.veh.z; P.y = P.veh.y - P.veh.s.y; if (P.a.seat) P.a.pose(0); this.stats.km += Math.abs(P.veh.speed) * dt / 1000; } else this.stats.foot += P.v * dt / 1000;
-    this.peds.update(dt); this.combat.update(dt); for (const m of this.mods) m.update?.(dt); }
+    this.peds.update(dt); this.req.update(dt, p => this.sees(p.x, p.y, p.z)); this.combat.update(dt); for (const m of this.mods) m.update?.(dt); }
   // ein Bild weiterrechnen
   update(dt0) {
     this.rawDt = dt0; if (this.photo) { this.still(dt0); return; } const n = dt0 > 0.045 ? 2 : 1, dt = Math.min(dt0, 0.1) / n * this.slow, P = this.player; this.cull(); for (let i = 0; i < n; i++) this.sim(dt);
     const T = dt * n; if (!this.camOverride) P.camera(T); else { this.bare(); this.camOverride(T); } this.cull(); this.torchLight(); this.fx.update(T); this.focus.set(P.x, P.y, P.z); this.world.focus = this.camOverride ? this.cam.position : this.focus; this.world.update(T, this.cam); this.veh.draw(); this.look(T); }
   // Kamera außerhalb der Figur: ganzer Körper sichtbar, kein Arm-Modell
-  bare() { const P = this.player; P.a.b.m[0].visible = !P.hidden; P.a.gun?.show(!P.hidden && !P.veh); P.vm.hide(); P.body1.visible = P.body2.visible = P.sh.visible = false; }
+  bare() { const P = this.player; P.a.b.m[0].visible = P.a.nah = !P.hidden; P.a.gun?.show(!P.hidden && !P.veh); P.vm.hide(); P.body1.visible = P.body2.visible = P.sh.visible = false; }
   // Fotomodus: nur Kamera und Licht laufen weiter
   still(dt) { this.bare(); this.camOverride?.(dt); this.cull(); this.world.focus = this.cam.position; this.world.update(0, this.cam); this.veh.draw(); this.look(0.0001); this.photoFx?.(); }
   torchLight() { const P = this.player; this.torch = null; if (this.torchOn && !P.veh && !P.dead) { const d = P.aimDir(V); this.torch = { x: P.x + d.x * 0.3, y: P.y + 1.45, z: P.z + d.z * 0.3, dx: d.x, dy: d.y, dz: d.z }; } }

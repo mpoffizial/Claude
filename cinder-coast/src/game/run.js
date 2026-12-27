@@ -4,6 +4,7 @@ import { guard, wakeUp } from './police.js';
 import { freeSpot, roadSpot, ride, getOut } from './gang.js';
 import { fight } from './peds.js';
 import { gy } from './actor.js';
+import { FIGUREN, CASTW } from './wesen.js';
 import { WEAPONS } from './arms.js';
 import { clamp, damp, lerp, sstep, hyp, rnd, pick, PI } from '../core/math.js';
 export const ROSA = { f: 1, o: 'o.blazer', k: 'k.w2', h: ['h.dutt', 'h.brille'], sc: 0.94, pal: { skin: 0xb9805e, hair: 0xb8b4ac, top: 0x7a2c3a, top2: 0xe5dfd0, pants: 0x2b2a2c, shoe: 0x1b1412, iris: 0x2c1a0e, accent: 0xe8a0a8 } };
@@ -39,7 +40,7 @@ export class Run {
   aimAt(q, up = 1.6) { if (!this.tg.length || this.tg[0].q !== q) { this.tg = [{ q, get x() { return q.x; }, get y() { return q.y; }, get z() { return q.z; }, up, txt: '', min: 4 }]; } if ((this.navT = (this.navT || 0) - 1) < 0) { this.navT = 40; this.G.nav.target(q.x, q.z, q.y); } }
   *enter(v, text) { const P = this.P; if (text) this.obj(text); yield () => { this.aimAt(v); if (P.veh === v) return true; return false; }; this.tg = []; this.G.nav.target(null); }
   // ---- Leute und Wagen ----
-  npc(name, look, x, z, yaw = 0, o = {}) { const G = this.G, p = o.exact ? { x, z } : freeSpot(x, z), q = G.peds.add(look, p.x, p.z, yaw, { keep: true, team: 'freund', hp: 220, name, ...o }); q.keep = 'fest'; q.brain = (w, dt) => { q.stop(dt); const P = G.player, d = hyp(P.x - q.x, P.z - q.z); if (o.look !== false && d < 9) { q.lookAt(P.x, P.y + 1.55, P.z, dt); if (d < 5) q.faceTo(P.x, P.z, dt, 2.4); } }; if (name) this.npcs[name] = q; this.peds.push(q); return q; }
+  npc(name, look, x, z, yaw = 0, o = {}) { const G = this.G, p = o.exact ? { x, z } : freeSpot(x, z), q = G.peds.add(look, p.x, p.z, yaw, { keep: true, team: 'freund', hp: 220, name, wesen: FIGUREN[name?.toLowerCase().replace('é', 'e')] || CASTW[Object.keys(CAST).find(k => CAST[k].n.split(' ')[0] === name)], ...o }); q.keep = 'fest'; q.brain = (w, dt) => { q.stop(dt); const P = G.player, d = hyp(P.x - q.x, P.z - q.z), sit = q.a.sit ? 'sitz' : 'steh'; if (!q.a.crouch) q.w.lauf(dt, sit); if (o.look !== false && d < 9 && !G.cut) { if (q.w.bl.t < 0.1 && q.w.bl.q !== P) q.w.schau(P, rnd(2, 6)); if (d < 5) q.faceTo(P.x, P.z, dt, 2.4); } q.w.blick(dt, 'steh'); }; if (name) this.npcs[name] = q; this.peds.push(q); return q; }
   person(id, x, z, yaw, o) { const c = this.mate(id); return this.npc(this.name(c), this.G.prog.look?.[c] || castLook(c), x, z, yaw, o); }
   car(id, x, z, yaw, o = {}) { const G = this.G; for (const v of [...G.veh.list]) if (v !== this.P.veh && !v.role?.startsWith?.('mission') && hyp(v.x - x, v.z - z) < 5.5 && !v.home) G.veh.remove(v); const v = G.veh.spawn(id, x, o.y ?? gy(x, z, 400), z, yaw, { dirt: 0.08, ...o }); v.role = o.role ?? (id === 'taxi' ? 'taxi' : ''); v.mission = 1; v.keep = 1; v.owned = false; v.c.hand = 1; this.cars.push(v); return v; }
   roadCar(id, x, z, yaw = null, o = {}) { const s = roadSpot(x, z, yaw); return this.car(id, s.x, s.z, s.yaw, { y: s.y, ...o }); }
