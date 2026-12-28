@@ -17,8 +17,8 @@ export class Env {
     this.eng = eng; this.sky = sky; this.time = 9.2; this.day = 1; this.rate = 24 / 2880; this.kind = 'heiter'; this.w = { ...WEATHER.heiter, dust: 0 }; this.left = 420; this.auto = true; this.night = 0; this.wet = 0; this.flash = 0; this.nextBolt = 6; this.onThunder = null; this.keyPow = 1; this.sun = [0, 1, 0];
     this.last = { t: -99, w: -99, env: -99, el: 9 }; this.clock = 0; this.amb = new THREE.Color(); this.dir = new THREE.Vector3(); this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); this.hemi.layers.enable(1); this.hemi.layers.enable(2); this.hemi.layers.enable(3); eng.scene.add(this.hemi);
   }
-  set(kind, now) { if (!WEATHER[kind]) return; this.kind = kind; this.left = 300 + Math.random() * 400; if (now) { Object.assign(this.w, { dust: 0 }, WEATHER[kind]); this.wet = WEATHER[kind].rain ? 1 : 0; this.last.t = -99; } }
-  setTime(h) { this.time = ((h % 24) + 24) % 24; this.last.t = -99; }
+  set(kind, now) { if (!WEATHER[kind]) return; this.kind = kind; this.left = 300 + Math.random() * 400; if (now) { Object.assign(this.w, { dust: 0 }, WEATHER[kind]); this.wet = WEATHER[kind].rain ? 1 : 0; this.last.t = this.last.env = -99; this.frisch = 1; this.sky.wolken.st = null; } }
+  setTime(h) { this.time = ((h % 24) + 24) % 24; this.last.t = this.last.env = -99; this.frisch = 1; }
   update(dt, cam) {
     this.clock += dt; const adv = dt * this.rate; this.time += adv; if (this.time >= 24) { this.time -= 24; this.day++; }
     if (this.auto) { this.left -= dt; if (this.left < 0) this.set(NEXT[this.kind][Math.floor(Math.random() * NEXT[this.kind].length)]); }
@@ -35,7 +35,7 @@ export class Env {
   relight(s, el) {
     const sky = this.sky, u = sky.u, w = this.w, eng = this.eng; sky.sunDir.set(...s); sky.haze = w.haze; sky.renderLut(); const day = sstep(-1.5, 3.5, el), night = this.night = 1 - sstep(-6, 3.2, el); U.uNight.value = this.night = Math.max(night, w.dim > 0.6 ? 0.35 * sstep(14, 4, el) : 0);
     const h = this.time, lateK = h > 12 ? lerp(1, 0.42, sstep(22.2, 24, h)) : lerp(0.34, 0.75, sstep(4.8, 6.5, h)); uLit.value = Math.max(0.05 + 0.1 * w.dim, 0.62 * night * lateK);
-    const t = sunTransmit(Math.max(s[1], 0.004), w.haze), over = 1 - w.dim * 0.93, up = Math.max(s[1], 0);
+    const t = sunTransmit(Math.max(s[1], 0.004), w.haze), over = 1 - sstep(0.1, 0.78, w.dim) * 0.975, up = Math.max(s[1], 0);
     // Mond steht der Sonne gegenüber, etwas versetzt
     const m = sky.moonDir.set(-s[0] * 0.92 + 0.12, Math.max(0.24, -s[1] * 0.85 + 0.2), -s[2] * 0.5 + 0.55).normalize(); const isDay = el > -2.2; this.dir.copy(isDay ? sky.sunDir : m); if (isDay && this.dir.y < 0.045) { this.dir.y = 0.045; this.dir.normalize(); } U.uSunDir.value.copy(this.dir);
     const dust = w.dust; if (isDay) { U.uSunCol.value.setRGB(t[0], t[1] * (1 - 0.12 * dust), t[2] * (1 - 0.34 * dust)); this.key = (this.key || new THREE.Color()).copy(U.uSunCol.value); this.keyPow = 9.5 * over * day; } else { const k = sstep(-2.2, -8, el); U.uSunCol.value.setRGB(0.52, 0.66, 1).multiplyScalar(0.11 * k * over); this.key = (this.key || new THREE.Color()).setRGB(0.52, 0.66, 1); this.keyPow = 0.5 * k * over; }
