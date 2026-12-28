@@ -98,7 +98,7 @@ vec3 ccLamp( vec3 wp, vec3 wn ) {
 }
 `;
 
-const DYN = /* glsl */`
+export const DYN = /* glsl */`
 uniform vec4 uPLp[6]; uniform vec3 uPLc[6]; uniform vec4 uSLp[3], uSLd[3]; uniform vec3 uSLc[3];
 vec3 ccDyn( vec3 wp, vec3 wn ) {
 	vec3 s = vec3( 0.0 );

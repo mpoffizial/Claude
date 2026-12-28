@@ -6,10 +6,10 @@ def tafel(T, z): T = np.asarray(T, float); from scipy.interpolate import PchipIn
 def schild(P, x, dick, bieg, m, f=1.6, fein=16, s=1): # gewölbte Verkleidungsplatte: Umriss in (z, y), Lage x + bieg(y, z)
     M = platte(P, 0, dick, f).refine_to_length(fein); M = M.warp_batch(lambda V: np.column_stack([V[:, 0] + x + bieg(V[:, 1], V[:, 2]), V[:, 1], V[:, 2]])); return fest(M if s > 0 else kspiegel(M), m, 40)
 def bahnrohr(P, r, m, n=12, k=26): return schlauch(weg(P, k), r, m, n)
-def aufkleben(M, t, h, c, wo, m, art='breit', kipp=0, dick=.35): # Schriftzug auf die Seite eines Körpers projizieren: c = (z, y) der Mitte, wo = +1 links, -1 rechts
+def aufkleben(M, t, h, c, wo, m, art='breit', kipp=0, dick=.35, weit=400.): # Schriftzug auf die Seite eines Körpers projizieren: c = (z, y) der Mitte, wo = +1 links, -1 rechts
     V, T = text(t, h * .001, art); V = V * 1000; V[:, 0] -= V[:, 0].max() / 2; V[:, 1] -= h / 2; k = np.radians(kipp); V[:, :2] = V[:, :2] @ np.array([[np.cos(k), np.sin(k)], [-np.sin(k), np.cos(k)]]); z = c[0] - wo * V[:, 0]; y = c[1] + V[:, 1]; P = np.zeros((len(V), 3)); ok = np.zeros(len(V), bool)
     for i in range(len(V)):
-        H = M.ray_cast((wo * 400., y[i], z[i]), (0., y[i], z[i]))
+        H = M.ray_cast((wo * weit, y[i], z[i]), (0., y[i], z[i]))
         if H: P[i] = H[0].position; ok[i] = True
     P[:, 0] += wo * dick; T = T[ok[T].all(1)]; I = T.ravel(); Q = P[I]; g = norm(np.cross(Q[1::3] - Q[0::3], Q[2::3] - Q[0::3])); f = np.sign(g[:, 0]) != wo; Q = Q.reshape(-1, 3, 3); Q[f] = Q[f][:, ::-1]; g[f] *= -1; return Netz(Q.reshape(-1, 3) * .001, np.repeat(g, 3, 0), np.arange(len(I)).reshape(-1, 3), m)
 def wappen(c, n, hoch, r, m=Mt.alu, dick=.9): # eigenes Zeichen: Libelle von oben – Leib aus Gliedern, vier Flügel

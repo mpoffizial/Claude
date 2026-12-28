@@ -19,6 +19,14 @@ def baue_krad(lod=0): # Motorrad: feste und bewegte Teile getrennt (vorn lenkt, 
         for k, q in T.items(): v = einfach(q, {'': 52000, '.v': 32000, '.u': 13000, '.s': 26000, '.t': 1500}[k], 0.0006, 0.05, L=2); g = eins([x for j, x in T.items() if j != k and j != '.t'] + r); o[k] = packe(v, verdeckung(v, g, n=40, weit=0.35))
     print('libelle', lod, ' '.join('%s P %d D %d' % (k or 'rumpf', r['n'], r['t']) for k, r in o.items()), '%.1fs' % (time.time() - t), flush=True)
     return o, dict(axles=[.730, -.690], Rw=.310, W=.80, H=1.12, wheel='kradv', wheel2='kradh', wx=0, auge=[0, 1.5, -.03], krad=dict(kopf=[round(float(x) * .001, 5) for x in K.S0[1:]], achse=[round(float(x), 6) for x in K.A[1:]], lager=[.430, -.190], staender=[.118, .262, -.112]))
+def baue_boot(lod=0): # Motorboot: fester Rumpf, Cockpit, Außenborder und Lenkrad getrennt; ab lod 1 ein Stück
+    import moewe as B
+    t = time.time(); T = B.moewe(lod); o = {}; lage = {'.l': (drehung('x', .66), (-.4, .905, .33))}
+    if lod: v = einfach(eins([q.bewegt(*lage[k]) if k in lage else q for k, q in T.items() if lod == 1 or k != '.l']), {1: 9800, 2: 2000}[lod], {1: .006, 2: .035}[lod], .04, L=7.5); o[''] = packe(v, verdeckung(v, n=24, weit=.8, boden=False))
+    else:
+        for k, q in T.items(): v = einfach(q, {'': 36000, '.i': 52000, '.m': 11000, '.l': 3400}[k], .0006, .05, L=7.5); g = eins([x for j, x in T.items() if j != k and j != '.l']) if k != '.l' else None; o[k] = packe(v, verdeckung(v, g, n=40, weit=.6, boden=False))
+    print('moewe', lod, ' '.join('%s P %d D %d' % (k or 'rumpf', r['n'], r['t']) for k, r in o.items()), '%.1fs' % (time.time() - t), flush=True)
+    return o, dict(axles=[1, -1], Rw=.3, W=2.42, H=1.2, lenk=[.905, .33, .66], auge=[-.4, 1.33, -.10], schiff=dict(motor=[0, .45, -3.48]), teile={'.l': [-.4, .905, .33, .66]})
 def baue_kradrad(name, lod=0):
     import krad2 as K
     t = time.time(); q = {'kradv': K.rad_v, 'kradh': K.rad_h}[name](lod); v = einfach(q, {0: 18000, 1: 1500, 2: 340}[lod], {0: .0005, 1: .003, 2: .009}[lod], {0: .06, 1: .03, 2: .02}[lod], L=.62); r = packe(v, verdeckung(v, n=40, weit=.12, boden=False)); print('rad.' + name, lod, 'P', r['n'], 'D', r['t'], 'roh', len(q.T), '%.1fs' % (time.time() - t), flush=True); return r
@@ -39,6 +47,6 @@ if __name__ == '__main__':
         if n.startswith('rad.krad'): out[a] = baue_kradrad(n[4:], int(l or 0)); continue
         if n.startswith('rad.'): out[a] = baue_rad(n[4:], int(l or 0)); continue
         if n.startswith('in.'): out[a] = baue_teil(n[3:], int(l or 0)); continue
-        r, m = baue_krad(int(l or 0)) if n == 'libelle' else baue(n, int(l or 0), bool(os.environ.get('ROH'))); mt[n] = m
+        r, m = baue_krad(int(l or 0)) if n == 'libelle' else baue_boot(int(l or 0)) if n == 'moewe' else baue(n, int(l or 0), bool(os.environ.get('ROH'))); mt[n] = m
         for k, v in r.items(): out[a + k] = v
     json.dump(out, open(sys.argv[1], 'w')); json.dump(mt, open(sys.argv[1] + '.meta', 'w'))

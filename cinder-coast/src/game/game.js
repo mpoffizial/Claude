@@ -5,6 +5,7 @@ import { PRESETS } from '../render/engine.js';
 import { Rueck } from '../render/spiegel.js';
 import { spiegelmitten, KEINHECK } from './carview.js';
 import { FX } from './fx.js';
+import { Gischt } from './gischt.js';
 import { Requisiten } from '../render/requisiten.js';
 import { gy } from './actor.js';
 import { Vehicles } from './vehicles.js';
@@ -19,7 +20,7 @@ export class Game {
   constructor(eng, world, set, input) {
     Object.assign(this, { eng, world, set, input, scene: eng.scene, cam: eng.cam, paused: false, cut: null, frozen: false, hurt: 0, flashed: 0, lookDx: 0, lookDy: 0, clock: 0, money: 500, trafficK: 1, extraLights: [], sheltered: 0, slow: 1, who: 'nika', stats: { km: 0, foot: 0, arrests: 0, deaths: 0, wrecks: 0, jumps: 0, best: 0, missions: 0, play: 0 } });
     this.rueck = new Rueck(); this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.diff = { in: 0.42, car: 0.8 };
-    this.req = new Requisiten(this.scene, gy); this.peds = new Peds(this); this.fx = new FX(this); this.veh = new Vehicles(this); this.combat = new Combat(this); this.player = new Player(this, castLook(this.who)); this.player.perk = CAST[this.who].perk; this.focus = new THREE.Vector3(); world.focus = this.focus; this.applySettings(); set.on(id => this.applySettings(id)); this.mods = [];
+    this.req = new Requisiten(this.scene, gy); this.peds = new Peds(this); this.fx = new FX(this); this.gischt = new Gischt(this); this.veh = new Vehicles(this); this.combat = new Combat(this); this.player = new Player(this, castLook(this.who)); this.player.perk = CAST[this.who].perk; this.focus = new THREE.Vector3(); world.focus = this.focus; this.applySettings(); set.on(id => this.applySettings(id)); this.mods = [];
   }
   use(k, m) { this[k] = m; this.mods.push(m); return m; }
   sees(x, y, z) { return this.fr.containsPoint(V.set(x, y, z)); }
@@ -44,7 +45,7 @@ export class Game {
   // ein Bild weiterrechnen
   update(dt0) {
     this.rawDt = dt0; if (this.photo) { this.still(dt0); return; } const n = dt0 > 0.045 ? 2 : 1, dt = Math.min(dt0, 0.1) / n * this.slow, P = this.player; this.cull(); for (let i = 0; i < n; i++) this.sim(dt);
-    const T = dt * n; if (!this.camOverride) P.camera(T); else { this.bare(); this.camOverride(T); } this.cull(); { const v = P.veh, e = v && P.spiegelT > 0 && !this.camOverride && !v.burnt ? v : null; P.spiegelT = (P.spiegelT || 0) - 1; this.rueck.stell(this, e, e?.meta.auge, e && spiegelmitten(e.id), e && !KEINHECK.has(e.id)); } this.torchLight(); this.fx.update(T); this.focus.set(P.x, P.y, P.z); this.world.focus = this.camOverride ? this.cam.position : this.focus; this.world.update(T, this.cam); this.veh.draw(); this.look(T); }
+    const T = dt * n; if (!this.camOverride) P.camera(T); else { this.bare(); this.camOverride(T); } this.cull(); { const v = P.veh, e = v && P.spiegelT > 0 && !this.camOverride && !v.burnt ? v : null; P.spiegelT = (P.spiegelT || 0) - 1; this.rueck.stell(this, e, e?.meta.auge, e && spiegelmitten(e.id), e && !KEINHECK.has(e.id)); } this.torchLight(); this.fx.update(T); this.focus.set(P.x, P.y, P.z); this.world.focus = this.camOverride ? this.cam.position : this.focus; this.world.update(T, this.cam); this.veh.draw(); this.gischt.update(this.world.water.boote(this.veh.list, this.cam.position, T, this.world.focus, this.world.eng.q.water)); this.look(T); }
   // Kamera außerhalb der Figur: ganzer Körper sichtbar, kein Arm-Modell
   bare() { const P = this.player; P.a.b.m[0].visible = P.a.nah = !P.hidden; P.a.gun?.show(!P.hidden && !P.veh); P.vm.hide(); P.body1.visible = P.body2.visible = P.sh.visible = false; }
   // Fotomodus: nur Kamera und Licht laufen weiter
