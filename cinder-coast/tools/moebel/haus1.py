@@ -25,10 +25,10 @@ def strang(b, P, x0, x1, m, g=None, w=32, M=None, o=(0, 0, 0)): # Profil (z, y) 
 def viertel(c, r, a0, a1, n): w = np.linspace(np.radians(a0), np.radians(a1), n + 1); return [(c[0] + np.cos(t) * r, c[1] + np.sin(t) * r) for t in w]
 def schnecke(c, r0, r1, a0, a1, n): w = np.linspace(np.radians(a0), np.radians(a1), n + 1); r = np.linspace(r0, r1, n + 1); return [(c[0] + np.cos(t) * k, c[1] + np.sin(t) * k) for t, k in zip(w, r)]
 def zy(P, x): P = np.asarray(P, float); return np.stack([np.full(len(P), x), P[:, 1], P[:, 0]], 1)
-def bahn(b, fn, nu, nv, m, dick=.0016, G=None, rand=True): # dünner Stoff: Ober- und Unterseite; fn(u, v) -> Punkt, G(u, v) -> Beweglichkeit; Unterseite G.y = 0, Oberseite .5
+def bahn(b, fn, nu, nv, m, dick=.0016, G=None, gy=(.5, 0.)): # dünner Stoff: Ober- und Unterseite; fn(u, v) -> Punkt, G(u, v) -> Beweglichkeit; Unterseite G.y = 0, Oberseite .5
     U_, V_ = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1), indexing='ij'); P = np.array([[fn(u, v) for v in V_[0]] for u in U_[:, 0]], float); du = np.gradient(P, axis=0); dv = np.gradient(P, axis=1); N = norm(np.cross(dv, du)); I = np.arange((nu + 1) * (nv + 1)).reshape(nu + 1, nv + 1); a, c, d, e = I[:-1, :-1].ravel(), I[1:, :-1].ravel(), I[1:, 1:].ravel(), I[:-1, 1:].ravel()
     f = np.zeros_like(U_) if G is None else np.vectorize(G)(U_, V_); out = []
-    for s, y in ((1, .5), (-1, 0.)):
+    for s, y in ((1, gy[0]), (-1, gy[1])):
         T = np.vstack([np.stack([a, d, c], 1), np.stack([a, e, d], 1)]); T = T if s > 0 else T[:, ::-1]; q = Netz((P + N * s * dick / 2).reshape(-1, 3), (N * s).reshape(-1, 3), T, m, np.stack([f.ravel(), np.full(f.size, y)], 1)); X_ = np.cross(q.V[T[:, 1]] - q.V[T[:, 0]], q.V[T[:, 2]] - q.V[T[:, 0]])
         if (X_ * q.N[T[:, 0]]).sum() < 0: q.T = q.T[:, ::-1]
         out.append(b.dazu(q))
@@ -114,22 +114,22 @@ def tuer_(b, art): # Haustür mit Portal: 1,5 x 2,45 m
 def tuerA(b): tuer_(b, 'A')
 def tuerB(b): tuer_(b, 'B')
 # ---------- Eisenbalkone
-def gelaender(b, P, y0, H, m=Mo.guss, sp=.105, bauch=0., ringe_=False, hand=(.022, .009), r=.0065): # Stabgeländer entlang P (x, z); bauch = Auswölbung unten
+def gelaender(b, P, y0, H, m=Mo.guss, sp=.105, bauch=0., ringe_=False, hand=(.022, .009), r=.0065, pf=None, kn=True): # Stabgeländer entlang P (x, z); bauch = Auswölbung unten
     P = np.asarray(P, float); L = b.L; yo, yu = y0 + H, y0 + .075; ro = y0 + H - (.115 if ringe_ else .0)
     b.zug(np.column_stack([P[:, 0], np.full(len(P), yo), P[:, 1]]), rundweg([[-hand[0], -hand[1]], [hand[0], -hand[1]], [hand[0], hand[1]], [-hand[0], hand[1]]], .006, 3) if L == 0 else recht(*hand), m, (.5, b.z())); b.zug(np.column_stack([P[:, 0], np.full(len(P), yu), P[:, 1]]), recht(.006, .014), m, (.2, b.z()))
     if ringe_ and L < 2: b.zug(np.column_stack([P[:, 0], np.full(len(P), ro), P[:, 1]]), recht(.006, .011), m, (.2, b.z()))
     for a, c in zip(P[:-1], P[1:]):
         d = c - a; l = np.linalg.norm(d); d /= l; n = np.array([d[1], -d[0]]); n = n if n @ ((a + c) / 2 - P.mean(0)) >= 0 or l < 1e-6 else -n
-        if L == 2: V = [(a[0], yu, a[1]), (c[0], yu, c[1]), (c[0], yo, c[1]), (a[0], yo, a[1])]; beidseitig(b, V, Mo.gitter, (0, .5)); continue
+        if L == 2: V = [(a[0], yu, a[1]), (c[0], yu, c[1]), (c[0], yo, c[1]), (a[0], yo, a[1])]; beidseitig(b, V, Mo.gitter, (1. if m == Mo.lack2 else 0., .5)); continue
         k = max(1, round(l / sp))
         for i in range(k + (1 if c is P[-1] else 0)):
             p = a + d * l * i / k
             if bauch: t = np.linspace(0, 1, 11 if L == 0 else 5); y = yu + (ro - yu) * t; z = bauch * sst(0, .24, t) * (1 - sst(.22, .92, t)); b.rohr(np.column_stack([p[0] + n[0] * z, y, p[1] + n[1] * z]), r, m, 6)
             else: b.stab((p[0], yu, p[1]), (p[0], ro, p[1]), r, m, 6)
             if ringe_ and L == 0 and i < k: q = a + d * l * (i + .5) / k; torus(b, (q[0], (ro + yo) / 2 + .001, q[1]), .040, .0045, m, 'z' if abs(d[0]) > .7 else 'x', 18, 5)
-            if L == 0 and not bauch and not ringe_: b.dr([(.0065, -.02), (.0135, 0), (.0065, .02)], 8, m, 'y', (p[0], y0 + H * .56, p[1])) # Knoten im Stab
-    for p in (P if L < 2 else []): b.q((p[0], y0 + H / 2, p[1]), (.011, H / 2, .011), .003, m) # Eckpfosten
-    if L == 0:
+            if L == 0 and not bauch and not ringe_ and kn: b.dr([(.0065, -.02), (.0135, 0), (.0065, .02)], 8, m, 'y', (p[0], y0 + H * .56, p[1])) # Knoten im Stab
+    for p in ((P if pf is None else P[list(pf)]) if L < 2 else []): b.q((p[0], y0 + H / 2, p[1]), (.011, H / 2, .011), .003, m) # Eckpfosten
+    if L == 0 and kn:
         for p in P[1:-1]: b.kugel((p[0], yo + .03, p[1]), .021, m, 12, 8)
 def konsole(b, x, t, h, br, m=Mo.haust): # Steinkonsole mit S-Schwung unter der Platte (Oberkante y = 0)
     P = [(0, 0), (t, 0), (t, -.05), *([(t - .012, -.075), *schnecke((t - .075, -.10), .06, .03, 0, -170, 7 if b.L == 0 else 4), (t * .5, -.13), (t * .34, -.2), (t * .2, -h * .82)] if b.L < 2 else [(t * .4, -h * .6)]), (.05, -h), (0, -h)]; strang(b, P, x - br, x + br, m, w=48)

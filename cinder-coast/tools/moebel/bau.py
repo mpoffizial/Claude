@@ -1,22 +1,22 @@
 # Baut die Straßenmöbel: python bau.py <Ziel models.json> [namen…]   (ohne Namen: alle; KERNE = Prozesse; ORD = Zwischenordner)
 import sys, os, json, re, time, multiprocessing as mp
 from stoff import *
-import moebel1, moebel2, moebel3, haus1
+import moebel1, moebel2, moebel3, haus1, haus2, haus3
 # Name: (Funktion, Fehlergrenze je Stufe in m, Reichweite der Verdeckung, Bodenkontakt)
 F = lambda m, *n: {k: getattr(m, k) for k in n}
-ART = {**F(moebel1, 'bank', 'bank2', 'lampeA', 'lampeW', 'lampeP', 'lampeD', 'lampeB', 'lampeC', 'eimer', 'eimer2', 'hydrant', 'brief', 'zeitung', 'kuebelG', 'kuebelK', 'parkuhr', 'trog', 'topf'), 'kasten': moebel1.kasten_, **F(moebel2, 'roller', 'fahrrad', 'buegel', 'halt', 'strschild', 'wegweiser', 'plakat', 'ampelA', 'ampelW', 'poller', 'ring', 'tisch', 'stuhl', 'sessel', 'schirm', 'strandschirm', 'liege', 'handtuch', 'brett'), **F(moebel3, 'kiosk', 'stand', 'container', 'muell', 'palette', 'paletten', 'turm', 'leitplanke', 'leitpfosten', 'strommast', 'baumscheibe', 'korb', 'aufsteller', 'fahne'), **F(haus1, *haus1.ARTEN)}
+ART = {**F(moebel1, 'bank', 'bank2', 'lampeA', 'lampeW', 'lampeP', 'lampeD', 'lampeB', 'lampeC', 'eimer', 'eimer2', 'hydrant', 'brief', 'zeitung', 'kuebelG', 'kuebelK', 'parkuhr', 'trog', 'topf'), 'kasten': moebel1.kasten_, **F(moebel2, 'roller', 'fahrrad', 'buegel', 'halt', 'strschild', 'wegweiser', 'plakat', 'ampelA', 'ampelW', 'poller', 'ring', 'tisch', 'stuhl', 'sessel', 'schirm', 'strandschirm', 'liege', 'handtuch', 'brett'), **F(moebel3, 'kiosk', 'stand', 'container', 'muell', 'palette', 'paletten', 'turm', 'leitplanke', 'leitpfosten', 'strommast', 'baumscheibe', 'korb', 'aufsteller', 'fahne'), **F(haus1, *haus1.ARTEN), **F(haus2, *haus2.ARTEN), **F(haus3, *haus3.ARTEN)}
 FEHLER = (.0005, .003, .011)
 def baue(a):
     name, L = a; t = time.time(); b = Bau(L, 7); ART[name](b); q = b.fertig()
     if b.wand: q.T, q.m, q.b = (lambda k: (q.T[k], q.m[k], q.b[k]))(~((q.V[q.T][:, :, 2].max(1) < 6e-4) & (q.N[q.T][:, :, 2].mean(1) < -.9))) # Rückseiten an der Wand
     roh = len(q.T); sp = float(np.ptp(q.V, axis=0).max()); f = FEHLER[L] * np.clip(sp / 1.6, .6, 3.2 if L else 1.6)
     # Bildflächen und Glas bleiben unverändert, der Rest wird vereinfacht
-    fest = np.isin(q.m, (Mo.schild, Mo.schild2, Mo.plakat, Mo.plakat2, Mo.papier, Mo.kreide, Mo.schirm, Mo.eis, Mo.glas, Mo.glasm, Mo.tafel)); A = Netz(q.V, q.N, q.T[~fest], q.m[~fest], q.G, q.b[~fest]); B = Netz(q.V, q.N, q.T[fest], q.m[fest], q.G, q.b[fest]); v = einfach(A, 1, f, wn=.02, wg=.0, zelle=9.0)
+    fest = np.isin(q.m, (Mo.schild, Mo.schild2, Mo.plakat, Mo.plakat2, Mo.papier, Mo.kreide, Mo.schirm, Mo.eis, Mo.glas, Mo.glasm, Mo.tafel, Mo.pv)); A = Netz(q.V, q.N, q.T[~fest], q.m[~fest], q.G, q.b[~fest]); B = Netz(q.V, q.N, q.T[fest], q.m[fest], q.G, q.b[fest]); v = einfach(A, 1, f, wn=.02, wg=.0, zelle=9.0)
     if fest.any(): v = netz.sauber(eins([v, B]))
     else: v = netz.sauber(v)
     # Verdeckung: Glas wirft keinen Schatten; auf der feinsten Stufe werden Flächen mit Schattenverlauf geteilt
     v.vb = np.zeros(len(v.V), int); v.b[:] = 0; W_ = dict(extra=Netz(np.array([[-40., -40, 0], [40, -40, 0], [40, 40, 0], [-40, 40, 0]]), np.tile([0., 0, 1], (4, 1)), [[0, 1, 2], [0, 2, 3]]) if b.wand else None, n=[64, 40, 32][L], weit=float(np.clip(sp * .22, .18, .8)), boden=b.boden, mitte=True, klar=(Mo.glas, Mo.glasm), hell=(), fuge=-1)
-    if L == 0: v, ao = verdeckung(v, fein=dict(runden=3, lang=max(.12, sp * .05), stufe=.13), **W_)
+    if L == 0: v, ao = verdeckung(v, fein=dict(runden=getattr(b, 'runden', 3), lang=max(.12, sp * .05), stufe=getattr(b, 'stufe', .13)), **W_)
     else: ao = verdeckung(v, **W_)
     ao = np.where(np.isin(v.vm, (Mo.led, Mo.milch, Mo.glas, Mo.glasm, Mo.schirm)), 1, ao)
     r = packe(v, ao); r['id'] = 'm.' + name + (f'@{L}' if L else ''); r['s'] = b.s; return r, f"{r['id']:16s} {roh:6d} -> {r['t']:6d}  {r['n']:6d} Punkte  {time.time() - t:5.1f} s"

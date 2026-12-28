@@ -147,8 +147,8 @@ vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMat
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal || ''}\nvec3 ccN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );${h.vm ? '\n#if NUM_DIR_LIGHTS > 0\nccLoc *= ccVmSchatten( vWPos, normalize( ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz ) );\n#endif' : ''}${h.wet ? WET : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 ccL = ccLamp( vWPos, ccN ) + ccDyn( vWPos, ccN ); totalEmissiveRadiance += diffuseColor.rgb * ccL * ( ( 1.0 - 0.7 * metalnessFactor ) * ${h.lampe || '1.0'} );\n${h.fEmis || ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${h.fMat || ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= ccAO; reflectedLight.indirectSpecular *= ccAO;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= ccAO;\n#endif`)
-      .replace('#include <opaque_fragment>', `${h.fEnd || ''}\n#include <opaque_fragment>`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nccAO = clamp( ccAO, 0.0, 1.5 ); reflectedLight.indirectDiffuse *= ccAO; reflectedLight.indirectSpecular *= ccAO;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= ccAO;\n#endif`)
+      .replace('#include <opaque_fragment>', `${h.fEnd || ''}\noutgoingLight = max( outgoingLight, vec3( 0.0 ) ); if ( ! ( outgoingLight.x + outgoingLight.y + outgoingLight.z < 1e6 ) ) outgoingLight = max( totalEmissiveRadiance, vec3( 0.0 ) );\n#include <opaque_fragment>`)
       .replace('#include <fog_fragment>', h.noFog ? '' : 'gl_FragColor.rgb = ccFog( gl_FragColor.rgb, vWPos );');
   };
   mat.customProgramCacheKey = () => key + (h.wet ? 'w' : '') + (h.vm ? 'v' : '');

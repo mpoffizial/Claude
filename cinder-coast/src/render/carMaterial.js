@@ -90,7 +90,7 @@ ${innen ? 'if ( vM == 27 ) vPal.rgb = iCol.rgb; if ( vM == 33 || vM == 16 ) vPal
 flat varying int vM; varying vec4 vPal; varying vec2 vPal2; varying float vAo; varying vec3 vLP; varying vec4 vSt; varying vec4 vSt2;
 vec3 ccRel( vec3 N, vec2 q, vec2 g ) { vec3 p = - vViewPosition, q0 = dFdx( p ), q1 = dFdy( p ); vec2 s0 = dFdx( q ), s1 = dFdy( q ); vec3 r1 = cross( q1, N ), r2 = cross( N, q0 ); float de = dot( q0, r1 ); if ( abs( de ) < 1e-18 ) return N; vec3 v = ( r1 * s0.x + r2 * s1.x ) / de * g.x + ( r1 * s0.y + r2 * s1.y ) / de * g.y; float l = dot( v, v ); return l < 3.0 ? normalize( N - v ) : N; } // Neigung g (Meter je Einheit von q) ohne Tangenten
 vec2 ccEb( float s ) { vec3 n = abs( cross( dFdx( vLP ), dFdy( vLP ) ) ); return ( n.x > n.y && n.x > n.z ? vLP.zy : n.y > n.z ? vLP.xz : vLP.xy ) * s; } // Ebene der Fläche`,
-    fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = vAo; float ccDirt = 0.0, ccDurch = 0.0, ccSeite = sign( vNx ); bool ccBack = ! gl_FrontFacing;
+    fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = clamp( vAo, 0.0, 1.0 ); float ccDirt = 0.0, ccDurch = 0.0, ccSeite = sign( vNx ); bool ccBack = ! gl_FrontFacing;
 bool ccPaint = vM == 0 || vM == 8 || vM == 23 || vM == 24;
 if ( ccPaint ) { float bake = vSt2.y; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.02, 0.017, 0.015 ), bake );
 	ccDirt = ${innen ? '0.0 *' : ''} vSt2.x * smoothstep( 0.9, 0.2, vLP.y ) * ( 0.5 + 0.7 * texture2D( uNoise, vLP.zy * 0.7 ).r ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.16, 0.13, 0.1 ), clamp( ccDirt, 0.0, 0.8 ) ); }

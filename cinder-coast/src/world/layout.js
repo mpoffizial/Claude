@@ -167,8 +167,8 @@ for (let i = 0; i < 5; i++) { const st = i < 3 ? 2 : 1; for (let j = 0; j + st <
 export const at = (r, d) => { const t = d * RAD, [x, z] = pt(r, t); return { x, z, y: cityH(r, t) + CURB, t, yaw: -t }; };
 export const blockCenter = k => { const [i, j] = k.split(':').map(Number), B = blocks.find(b => b.i === i && b.j === j); return B; };
 { // Sonderbauten in Blöcken
-  const sp = (k, o, lx = 0, lz = 0) => { const B = blockCenter(k), t = B.tm + lx / B.rm, r = B.rm + lz, [x, z] = pt(r, t); return addBuilding({ x, z, yaw: -t, y: max(cityH(r - o.hz, t), cityH(r + o.hz, t)) + CURB, foot: cityH(r - o.hz, t) - 1.2, d: B.d, seed: 77 + bid, roof: 'flach', shop: 0, special: k, front: o.hz, tiers: [{ hx: o.hx, hz: o.hz, y: 0, h: o.h }], ...o }); };
-  sp('1:20', { hx: 34, hz: 15, h: 19, style: 10, role: 'rathaus', name: 'Câmara de Porto Cinza', tiers: [{ hx: 34, hz: 15, y: 0, h: 19 }, { hx: 6, hz: 6, y: 19, h: 22 }] }, 0, 12);
+  const sp = (k, o, lx = 0, lz = 0) => { const B = blockCenter(k), t = B.tm + lx / B.rm, r = B.rm + lz, [x, z] = pt(r, t), v = r - o.hz - 1.5, q = o.hx / v; return addBuilding({ x, z, yaw: -t, y: max(cityH(v, t), cityH(v, t - q), cityH(v, t + q)) + CURB + (o.auf || 0), foot: cityH(r - o.hz, t) - 1.2, d: B.d, seed: 77 + bid, roof: 'flach', shop: 0, special: k, front: o.hz, tiers: [{ hx: o.hx, hz: o.hz, y: 0, h: o.h }], ...o }); };
+  sp('1:20', { auf: 1.12, hx: 34, hz: 15, h: 19, style: 10, role: 'rathaus', name: 'Câmara de Porto Cinza', tiers: [{ hx: 34, hz: 15, y: 0, h: 19 }, { hx: 6, hz: 6, y: 19, h: 22 }] }, 0, 12);
   sp('2:18', { hx: 36, hz: 14, h: 21, style: 1, role: 'polizei', name: 'Inselpolizei' }, 0, 10); sp('3:22', { hx: 30, hz: 17, h: 30, style: 1, role: 'klinik', name: 'Klinik Santa Elma' }, 0, 8);
   for (const k of ['4:36', '1:12', '3:30', '4:10']) sp(k, { hx: 11, hz: 7, h: 4.6, style: 11, role: 'tank', name: 'Lava Oil' }, 0, 14);
 }

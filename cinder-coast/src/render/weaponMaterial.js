@@ -31,7 +31,7 @@ export function weaponMaterial(paint = 0x3a3d2c, opt = {}) {
 vRo = vRo * mat3( instanceMatrix );
 #endif`,
     fPars: GL,
-    fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = mix( 0.12, 1.0, vWe.x ); wRau = vPal.a; wMet = vWe.w;
+    fColor: /* glsl */`diffuseColor.rgb = vPal.rgb; ccAO = mix( 0.12, 1.0, clamp( vWe.x, 0.0, 1.0 ) ); wRau = vPal.a; wMet = vWe.w;
 { vec3 an = abs( vBN ); vec2 p; vec3 ta = vec3( 0.0, 0.0, 1.0 ), tb; if ( an.x > an.y && an.x > an.z ) { p = vBP.zy; tb = vec3( 0.0, 1.0, 0.0 ); } else if ( an.y > an.z ) { p = vBP.zx; tb = vec3( 1.0, 0.0, 0.0 ); } else { p = vBP.xy; ta = vec3( 1.0, 0.0, 0.0 ); tb = vec3( 0.0, 1.0, 0.0 ); }
 wPx = max( length( dFdx( vBP ) ), length( dFdy( vBP ) ) ); float z = vWe.z, kante = vWe.y; vec2 q = p + z * 0.37; vec4 g1 = texture2D( uNoise, q * 5.0 ), g2 = texture2D( uNoise, q * 13.0 + 0.5 ); float schmier = g1.r, fein = g2.g; vec2 e = vec2( 0.00016, 0.0 );
 if ( vM == W_GRAVUR || vM == W_GRAVURD ) { float a = texture2D( tWs, vWe.yz ).r, w = max( fwidth( a ), 0.12 ); a = clamp( ( a - 0.5 ) / w + 0.5, 0.0, 1.0 ); if ( a < 0.06 ) discard; diffuseColor.a = a; }
