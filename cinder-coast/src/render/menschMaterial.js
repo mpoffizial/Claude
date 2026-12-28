@@ -67,12 +67,16 @@ if ( mHaar ) { vec3 T = normalize( mT[ 1 ] + normal * ( texture2D( uMa, vMu ).r 
 #endif`,
   });
 }
+// Hautbilder so tönen, dass die Gesichtsfarbe der gewünschten Farbe entspricht
+const tonwert = P => { const H = L.H.haut, z0 = col(P.skin ?? 0xc98d6b), zl = z0.x * 0.3 + z0.y * 0.59 + z0.z * 0.11, ziel = new THREE.Vector3(zl * 1.08, zl, zl * 0.93).lerp(z0, 0.76 + 0.3 * Math.min(1, Math.max(0, (zl - 0.35) / 0.25))).multiplyScalar(zl > 0.1 ? 1 - 0.36 * Math.min(1, (zl - 0.1) / 0.4) : 1 + 0.5 * (1 - zl / 0.1)); return n => { const q = H[n]; return new THREE.Vector3(Math.min(2.6, ziel.x / q[0]), Math.min(2.6, ziel.y / q[1]), Math.min(2.6, ziel.z / q[2])); }; };
+// Farben von Handrücken, Handfläche und Unterarm (linear)
+export function hautTon(look) { const B = look.bau; if (!B) return null; const H = L.H.haut, ton = tonwert(look.pal || {}), [a, b, t] = B.haut, f = (n, k) => { const q = H[n], z = ton(n); return new THREE.Vector3(q[k] * z.x, q[k + 1] * z.y, q[k + 2] * z.z); }; return [3, 6, 9].map(k => f(a, k).lerp(f(b, k), t)); }
 // Farben und Stoffe aus dem Aussehen in die Plätze schreiben
 const ART = { jersey: 0, denim: 1, wolle: 2, strick: 3, leder: 4, nylon: 5, schuh: 6 };
 export function farben(m, look) {
   const u = m.userData.u, B = look.bau, P = look.pal || {}; if (!B) return; const setz = (i, o) => { const a = col(o.c ?? 0x888888), b = col(o.c2 ?? 0xffffff); u.uC1.value[i].set(a.x, a.y, a.z, o.r ?? 0.8); u.uC2.value[i].set(b.x, b.y, b.z, o.m ?? 0); u.uC3.value[i].set(ART[o.art] ?? 0, o.hell ?? 0.7, o.hell2 ?? 0.7, o.n ?? -1); };
   for (const [i, o] of Object.entries(B.platz)) setz(+i, o);
-  const H = L.H.haut, z0 = col(P.skin ?? 0xc98d6b), zl = z0.x * 0.3 + z0.y * 0.59 + z0.z * 0.11, ziel = new THREE.Vector3(zl * 1.08, zl, zl * 0.93).lerp(z0, 0.76 + 0.3 * Math.min(1, Math.max(0, (zl - 0.35) / 0.25))).multiplyScalar(zl > 0.1 ? 1 - 0.36 * Math.min(1, (zl - 0.1) / 0.4) : 1 + 0.5 * (1 - zl / 0.1)), ton = n => { const q = H[n]; return new THREE.Vector3(Math.min(2.6, ziel.x / q[0]), Math.min(2.6, ziel.y / q[1]), Math.min(2.6, ziel.z / q[2])); }; const [a, b, t] = B.haut; u.uHl.value.set(L.hautNr?.[a] ?? 0, L.hautNr?.[b] ?? 0, t); u.uHa.value.copy(ton(a)); u.uHb.value.copy(ton(b));
+  const H = L.H.haut, ton = tonwert(P); const [a, b, t] = B.haut; u.uHl.value.set(L.hautNr?.[a] ?? 0, L.hautNr?.[b] ?? 0, t); u.uHa.value.copy(ton(a)); u.uHb.value.copy(ton(b));
   const h = col(P.hair ?? 0x2a1b12), bt = col(P.beardCol ?? P.hair ?? 0x2a1b12, 0.8), ir = col(P.iris ?? 0x4a3420, 1.0); u.uHaar.value.set(h.x, h.y, h.z, B.kopfhaut); u.uBart.value.set(bt.x, bt.y, bt.z, B.stoppeln); u.uIris.value.set(ir.x, ir.y, ir.z, 0.1); const lp = B.lippen; u.uLip.value.set(lp[0], lp[1], lp[2], lp[3]); u.uHx.value.set(B.sommer || 0, B.falten ?? 0.7, 1.64, B.braue ?? 1);
 }
 export const nachTexturen = () => {};

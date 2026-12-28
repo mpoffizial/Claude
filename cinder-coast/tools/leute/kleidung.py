@@ -143,11 +143,11 @@ def eben(ton=.86, normal=None, k=1.0, zusatz=None): # glatter, einfärbbarer Sto
         if zusatz: a, n = zusatz(c, a, n)
         return a, n
     return t
-def inseln(c): # Bildinsel je Bildpunkt (zusammenhängende Teile der Abwicklung)
+def bildinseln(c): # Bildinsel je Bildpunkt (zusammenhängende Teile der Abwicklung)
     import scipy.sparse as sp; from scipy.sparse.csgraph import connected_components as cc; tu = c['m']['tu']; n = len(c['m']['uv']); a = np.concatenate([tu[:, [0, 1]], tu[:, [1, 2]]]); _, l = cc(sp.coo_matrix((np.ones(len(a)), (a[:, 0], a[:, 1])), shape=(n, n)), False); return np.where(c['mk'], l[tu[:, 0]][np.maximum(c['ti'], 0)], -1)
 def hemdteile(t): # weißes Hemd unter der Jacke nach Bildinseln erkennen, eingebackene Schatten glätten, Krawatte in Originalfarbe lassen
     def g(c):
-        a, n = t(c); I = inseln(c); L = a @ L3; zo = np.ones(L.shape, np.float32); og = np.zeros(L.shape, np.float32)
+        a, n = t(c); I = bildinseln(c); L = a @ L3; zo = np.ones(L.shape, np.float32); og = np.zeros(L.shape, np.float32)
         for i in range(I.max() + 1):
             q = I == i
             if q.sum() < 30 or np.median(L[q]) < .45: continue

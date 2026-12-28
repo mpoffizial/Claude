@@ -20,7 +20,8 @@ def bau():
     def grp(s, ziel, **k): t = tri[s]; return t if ziel is None else simp(t, pos, uv, ziel, lock, 1e3, **k)
     kp = kopf & ~innen
     L0 = np.concatenate([tri[kopf], grp(rest, 2900), grp(hand, 2400, nw=.12)])
-    FP = np.concatenate([tri[hand], grp(rest & (reg[tri] == 5).any(1), None)])         # Ego-Ansicht: volle Hände und Unterarme
+    AW = W[:, [KI[k + q] for q in 'LR' for k in ('arm', 'fore', 'hand', 'fing', 'foreTw', 'armTw')] + [KI[f'f{f}{k}{q}'] for q in 'LR' for f in range(1, 6) for k in (1, 2, 3)]].sum(1)[src] > .5
+    FP = np.concatenate([tri[hand], tri[rest & ((reg[tri] == 5).any(1) | AW[tri].all(1))]])         # Ich-Sicht: volle Hände und Arme (Käfig für hand.py)
     L1 = np.concatenate([grp(kp, 1500), simp(tri[rest], pos, uv, 900, lock, 1e3), grp(hand, 560, nw=.05)])
     # ferne Stufen: ganzer Körper auf einmal, Kopf gestreckt gewichtet
     st = pos.copy(); hc = np.array([0, 7.2, .5]); g = (reg <= 1); st[g] = hc + (st[g] - hc) * 1.0
