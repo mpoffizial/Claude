@@ -10,7 +10,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogSun: { value: new THREE.Color(1, 0.8, 0.6) }, uFogP: { value: new THREE.Vector3(0.00022, 0.0045, 1) },
   uNoise: { value: null }, uProbe: { value: null }, uProbeP: { value: new THREE.Vector4(0, 0, 0, 0) }, uProbeB: { value: new THREE.Vector3(0, 30, 7) }, // Spiegelkarte: Mitte + Stärke, Bodenhöhe, gedachter Wandabstand, Stufen
-  uPx: { value: 0.0008 }, uAuge: { value: new THREE.Vector4(0, 0, 0, 1) }, uNah: { value: 0 }, // Hauptkamera (Ort, Zoom) und Grenze zwischen Hausteilen und fernen Quadern
+  uPx: { value: 0.0008 }, uAuge: { value: new THREE.Vector4(0, 0, 0, 1) }, uNah: { value: 0 }, uUhr: { value: 10 }, // Hauptkamera (Ort, Zoom) und Grenze zwischen Hausteilen und fernen Quadern
   uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 }, uWoD: { value: new THREE.Vector4(0, 0, 0.6, 0) }, uWoE: { value: 6 }, // Wolkenschatten: Zug x/z, Schwelle, Stärke; Kantenschärfe
   // bewegliche Lichtquellen (Mündungsfeuer, Explosionen, Blaulicht) und Scheinwerferkegel
   uPLp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },

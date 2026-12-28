@@ -5,7 +5,7 @@ import numpy as np, netz
 from netz import Netz, eins, dreh, zug, rohr, recht, kreis, kugel, drehung, rundweg, norm, richtig, einfach, packe, verdeckung
 netz.GEWICHT[:] = 1.0
 # lack/lack2: gestrichenes Blech in den Farben der Instanz; G = (Kante abgestoßen, Zufall). holz: G = (Faserrichtung x/y/z = 0/.5/1, Zufall). schild/plakat/papier: G = Bildkoordinate
-NAMEN = 'lack lack2 guss zink edel alu holz holzlack beton stein gummi kunst kunst2 schwarz glas milch led chrom schild plakat stoff geflecht seil erde schirm rot gelb gruen reflex karton obst papier dose weiss eis kreide basalt lochblech tafel flasche solar schild2 plakat2 well inselblau plan aufschrift ton haust putz gitter wtuch streif lamelle mauer glasm scheibe pv'.split()
+NAMEN = 'lack lack2 guss zink edel alu holz holzlack beton stein gummi kunst kunst2 schwarz glas milch led chrom schild plakat stoff geflecht seil erde schirm rot gelb gruen reflex karton obst papier dose weiss eis kreide basalt lochblech tafel flasche solar schild2 plakat2 well inselblau plan aufschrift ton haust putz gitter wtuch streif lamelle mauer glasm scheibe pv uhr messing mosaik blaulicht anzeige fels'.split()
 class Mo: pass
 for i, k in enumerate(NAMEN): setattr(Mo, k, i)
 X, Y, Z = 0.0, 0.5, 1.0

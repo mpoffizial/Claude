@@ -11,7 +11,7 @@ def baue(a):
     if b.wand: q.T, q.m, q.b = (lambda k: (q.T[k], q.m[k], q.b[k]))(~((q.V[q.T][:, :, 2].max(1) < 6e-4) & (q.N[q.T][:, :, 2].mean(1) < -.9))) # Rückseiten an der Wand
     roh = len(q.T); sp = float(np.ptp(q.V, axis=0).max()); f = FEHLER[L] * np.clip(sp / 1.6, .6, 3.2 if L else 1.6)
     # Bildflächen und Glas bleiben unverändert, der Rest wird vereinfacht
-    fest = np.isin(q.m, (Mo.schild, Mo.schild2, Mo.plakat, Mo.plakat2, Mo.papier, Mo.kreide, Mo.schirm, Mo.eis, Mo.glas, Mo.glasm, Mo.tafel, Mo.pv)); A = Netz(q.V, q.N, q.T[~fest], q.m[~fest], q.G, q.b[~fest]); B = Netz(q.V, q.N, q.T[fest], q.m[fest], q.G, q.b[fest]); v = einfach(A, 1, f, wn=.02, wg=.0, zelle=9.0)
+    fest = np.isin(q.m, (Mo.schild, Mo.schild2, Mo.plakat, Mo.plakat2, Mo.papier, Mo.kreide, Mo.schirm, Mo.eis, Mo.glas, Mo.glasm, Mo.tafel, Mo.pv, Mo.uhr, Mo.anzeige)); A = Netz(q.V, q.N, q.T[~fest], q.m[~fest], q.G, q.b[~fest]); B = Netz(q.V, q.N, q.T[fest], q.m[fest], q.G, q.b[fest]); v = einfach(A, 1, f, wn=.02, wg=.0, zelle=9.0)
     if fest.any(): v = netz.sauber(eins([v, B]))
     else: v = netz.sauber(v)
     # Verdeckung: Glas wirft keinen Schatten; auf der feinsten Stufe werden Flächen mit Schattenverlauf geteilt
