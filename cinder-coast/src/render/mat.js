@@ -65,6 +65,7 @@ float ccSh = 1.0, ccLoc = 1.0; // Schattenkarte, eigener Schlagschatten des Mate
   const a = 'return envMapColor.rgb * envMapIntensity;', k = C.envmap_physical_pars_fragment.indexOf('vec3 getIBLRadiance('), i = C.envmap_physical_pars_fragment.indexOf(a, k); if (k < 0 || i < 0) throw new Error('three.js: Umgebungsblock nicht gefunden');
   const s = C.envmap_physical_pars_fragment; C.envmap_physical_pars_fragment = s.slice(0, i) + 'return ccSpiegel( reflectVec, roughness, envMapColor.rgb * envMapIntensity );' + s.slice(i + a.length);
   C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment.replace('#ifdef USE_ENVMAP', '#ifndef CC_PROBE\nvec3 ccSpiegel( vec3 d, float r, vec3 c ) { return c; }\n#endif\n#ifdef USE_ENVMAP');
+  C.envmap_physical_pars_fragment += '\n#ifdef CC_GLAS\nvec3 ccHimmel( vec3 d, float r ) {\n#ifdef ENVMAP_TYPE_CUBE_UV\nreturn textureCubeUV( envMap, envMapRotation * d, r ).rgb;\n#else\nreturn uFogCol;\n#endif\n}\n#endif'; // Himmel in Blickrichtung, für das Linsenbild der Regentropfen
 }
 const PROBE = /* glsl */`
 #define CC_PROBE
@@ -111,7 +112,8 @@ vec3 ccGlanz( vec3 p, vec3 n, float r ) { vec3 v = normalize( cameraPosition - p
 	return s; }
 vec3 ccSpiegel( vec3 R, float r, vec3 c ) {
 	if ( ccNaB < 0.01 ) return ccUmfeld( R, r, c ); vec3 V = normalize( vWPos - cameraPosition ), Q = reflect( V, ccVN ); Q = normalize( vec3( Q.x, max( Q.y, 0.012 ), Q.z ) );
-	vec3 b = ccUmfeld( Q, r, c * uVorQ.y ); if ( uVorP.z > 0.01 && r < 0.6 ) { vec4 s = ccBild( vWPos, Q, r * r ); b = mix( b, s.rgb, s.a ); } return mix( ccUmfeld( R, r, c ), b, ccNaB ); }
+	vec3 b = ccUmfeld( Q, r, c * uVorQ.y * ( uVorP.w < 1.0 ? mix( 0.3, 1.0, smoothstep( 0.02, 0.45, Q.y ) ) : 1.0 ) ); // ohne Suche im Bild: am Horizont stehen Häuser, nicht heller Himmel
+	 if ( uVorP.z > 0.01 && r < 0.6 ) { vec4 s = ccBild( vWPos, Q, r * r ); b = mix( b, s.rgb, s.a ); } return mix( ccUmfeld( R, r, c ), b, ccNaB ); }
 `;
 export const GLSL_COMMON = /* glsl */`
 uniform float uTime, uNight, uWet, uRain, uLampGain, uLightning; uniform vec2 uWind;

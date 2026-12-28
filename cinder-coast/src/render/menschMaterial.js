@@ -9,16 +9,16 @@ const col = (h, k = 1) => { const c = new THREE.Color(h); return new THREE.Vecto
 const nichts = () => new THREE.Texture();
 export function menschMaterial(look, vm = false) {
   const B = look.bau || {}, m = new THREE.MeshPhysicalMaterial({ roughness: 0.7, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(0.05, 0.05, 0.05), specularIntensity: 1 }); m.alphaToCoverage = true; m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide;
-  const u = m.userData.u = { uMh: { value: L.tex.haut }, uMf: { value: L.tex.farbe }, uMn: { value: L.tex.normal }, uM1: { value: L.tex.m1 }, uM2: { value: L.tex.m2 }, uMb: { value: L.tex.blatt }, uMa: { value: L.tex.haar }, uC1: { value: Array.from({ length: NP }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.8)) }, uC2: { value: Array.from({ length: NP }, () => new THREE.Vector4(0.8, 0.8, 0.8, 0)) }, uC3: { value: Array.from({ length: NP }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHl: { value: new THREE.Vector3() }, uHa: { value: new THREE.Vector3(1, 1, 1) }, uHb: { value: new THREE.Vector3(1, 1, 1) }, uHaar: { value: new THREE.Vector4() }, uBart: { value: new THREE.Vector4() }, uIris: { value: new THREE.Vector4() }, uLip: { value: new THREE.Vector4() }, uHx: { value: new THREE.Vector4() }, uNass: { value: 0 } };
+  const u = m.userData.u = { uMh: { value: L.tex.haut }, uMf: { value: L.tex.farbe }, uMn: { value: L.tex.normal }, uM1: { value: L.tex.m1 }, uM2: { value: L.tex.m2 }, uMb: { value: L.tex.blatt }, uMa: { value: L.tex.haar }, uC1: { value: Array.from({ length: NP }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.8)) }, uC2: { value: Array.from({ length: NP }, () => new THREE.Vector4(0.8, 0.8, 0.8, 0)) }, uC3: { value: Array.from({ length: NP }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHl: { value: new THREE.Vector3() }, uHa: { value: new THREE.Vector3(1, 1, 1) }, uHb: { value: new THREE.Vector3(1, 1, 1) }, uHaar: { value: new THREE.Vector4() }, uBart: { value: new THREE.Vector4() }, uIris: { value: new THREE.Vector4() }, uLip: { value: new THREE.Vector4() }, uHx: { value: new THREE.Vector4() }, uNass: { value: 0 }, uDrin: { value: 0 } };
   farben(m, look); void B; void nichts;
   return patch(m, {
-    vm, key: 'mensch', uniforms: Object.assign(u, BAD.u),
+    vm, key: 'mensch', uniforms: Object.assign(u, BAD.u), lampe: 'mix( 1.0, 0.05 + 0.26 * smoothstep( - 0.3, 0.9, ccN.y ), uDrin )',
     vPos: BAD.vPos, vPars: BAD.vPars + `attribute vec4 aMat; flat varying int vS; flat varying float vLy; varying vec4 vMx; varying vec2 vMu; varying vec3 vBP; varying vec3 vBN;`,
     vMain: 'vS = int( aMat.x + 0.5 ); vLy = aMat.z; vMx = vec4( aMat.y / 255.0, aMat.w / 255.0, 0.0, 0.0 ); vMu = uv; vBP = position; vBN = normal;',
     vShadow: 'worldPosition.xyz += inverseTransformDirection( transformedNormal, viewMatrix ) * 0.012;',
     fPars: /* glsl */`precision highp sampler2DArray; ${BAD.pars}
 flat varying int vS; flat varying float vLy; varying vec4 vMx; varying vec2 vMu; varying vec3 vBP; varying vec3 vBN;
-uniform sampler2DArray uMh, uMf, uMn; uniform sampler2D uM1, uM2, uMb, uMa; uniform vec4 uC1[${NP}], uC2[${NP}], uC3[${NP}]; uniform vec3 uHl, uHa, uHb; uniform vec4 uHaar, uBart, uIris, uLip, uHx; uniform float uNass;
+uniform sampler2DArray uMh, uMf, uMn; uniform sampler2D uM1, uM2, uMb, uMa; uniform vec4 uC1[${NP}], uC2[${NP}], uC3[${NP}]; uniform vec3 uHl, uHa, uHb; uniform vec4 uHaar, uBart, uIris, uLip, uHx; uniform float uNass, uDrin;
 mat3 mTB( vec3 N, vec3 p, vec2 q ) { vec3 q0 = dFdx( p ), q1 = dFdy( p ); vec2 s0 = dFdx( q ), s1 = dFdy( q ); vec3 a = cross( q1, N ), b = cross( N, q0 ), T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float d = max( dot( T, T ), dot( B, B ) ), k = d == 0.0 ? 0.0 : inversesqrt( d ); return mat3( T * k, B * k, N ); }
 float mLu( vec3 c ) { return dot( c, vec3( 0.3, 0.59, 0.11 ) ); }
 vec3 mTr( float s ) { vec3 w = abs( vBN ); w /= w.x + w.y + w.z; return texture2D( uNoise, vBP.zy * s ).rgb * w.x + texture2D( uNoise, vBP.xz * s ).rgb * w.y + texture2D( uNoise, vBP.xy * s ).rgb * w.z; }`,
@@ -60,6 +60,7 @@ if ( vS == 3 ) { mA = smoothstep( 0.12, 0.8, mA ); if ( mA < 0.02 ) discard; } e
 diffuseColor = vec4( max( mCol, vec3( 0.0 ) ), mA );`,
     fRough: 'roughnessFactor = clamp( mRough, 0.05, 1.0 ); metalnessFactor = vS == 12 && vMx.y < 0.5 ? uC2[ 12 ].a : 0.0;',
     fNormal: /* glsl */`{ vec3 nn = normalize( mT * vec3( mNo, 1.0 ) ); if ( mHaut || mStoff ) normal = nn; else normal = normalize( vNormal ); }`,
+    fEmis: 'ccAO *= mix( 1.0, 0.62, uDrin );',
     fMat: /* glsl */`material.sheenColor = mHaut ? vec3( 0.03, 0.018, 0.014 ) * ( 1.0 - uNass ) : mStoff ? ( vec3( 0.05 ) + mCol * 0.45 ) * mSh : vec3( 0.0 ); material.sheenRoughness = 0.45; if ( mAuge ) material.specularF90 = 1.0; if ( mHaut || vS == 4 ) { float so = smoothstep( 0.12, 0.62, ccAO ); material.specularColor *= so; material.specularF90 *= so; } if ( mHaar || vS == 3 ) { material.specularColor = vec3( mix( 0.012, 0.03, uNass ) ); material.specularF90 = mix( 0.12, 0.4, uNass ); }`,
     fEnd: /* glsl */`
 #if NUM_DIR_LIGHTS > 0

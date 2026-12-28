@@ -39,7 +39,7 @@ export class Actor {
     if (gun) { this.gun.show(true); this.gunPose(P, w, long, ak, relT, dt, cr, v); } else if (w && this.gun) { this.gun.show(true); this.meleeHold(P, w); }
     if (this.mel) this.melee(P, dt, w); if (this.thr) this.throwPose(P, dt); if (this.air <= 0.12) { if (voll) gs.leer(); else gs.nach(P, dt, false); } this.zeigDich(dt); this.dinge(); if (this.gun && !gun) this.gun.place(this.mwS(), this.G1, {}); }
   // im Wasser sofort nass, danach trocknen Haut, Haare und Kleidung langsam; Regen macht alle nass
-  trocknen(dt) { const n = this.nass || 0, r = U.uWet.value * 0.8; this.nass = this.swim || this.imWasser ? Math.min(1, n + dt * 4) : Math.max(n - dt * 0.011, Math.min(r, n + dt * 0.12)); this.b.nass(this.nass); }
+  trocknen(dt) { const f = this.seat?.v?.s, zu = f && (f.car || f.heli) ? 1 : 0, n = this.nass || 0, r = zu ? 0 : U.uWet.value * 0.8; this.b.drin(zu); this.nass = this.swim || this.imWasser ? Math.min(1, n + dt * 4) : Math.max(n - dt * 0.011, Math.min(r, n + dt * 0.12)); this.b.nass(this.nass); }
   // weicher Übergang: merkt sich die jetzige Haltung in der Welt und blendet sie in die neue über
   uebergang(d = 0.9) { const u = this.ueb ||= { P: new Pose(this.f), M: new THREE.Matrix4(), t: 0, d: 1 }, e = this.mw.elements; if (this.lod < 0 || !this.b.D || Math.abs(this.G.clock - (this.posT ?? -9)) > 0.25 || Math.hypot(e[12] - this.x, e[13] - this.y, e[14] - this.z) > 2.2) { u.t = 0; return; } u.P.R = this.P.R; u.P.copy(this.P); u.M.copy(this.mw); u.t = u.d = d; }
   zeigDich(dt) {

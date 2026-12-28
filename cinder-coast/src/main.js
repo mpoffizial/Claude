@@ -1,5 +1,6 @@
 // Start: Laden mit echtem Fortschritt, Verdrahtung aller Teile, Hauptschleife, Grafikstufe messen, Auflösung nachführen
 import { loecher } from './world/becken.js';
+import { uR } from './render/scheiben.js';
 import { copLook, castLook } from './game/looks.js';
 import { U as ccU } from './render/mat.js';
 import { Stadtleben } from './game/stadtleben.js';
@@ -75,11 +76,11 @@ async function start(data = {}) {
 }
 // Prüfstand (?test=1): Tasten setzen, Zeit weiterlaufen lassen, Bild rechnen
 function bench2(G, X) {
-  const { eng, world, input, set } = G; window.CC = { loecher, looks: { copLook, castLook }, ...X, U: ccU, breakables, warte, D: details, THREE, eng, world, L: layout, geo, SEAT, PAINT, G, keys: {},
+  const { eng, world, input, set } = G; window.CC = { loecher, uR, looks: { copLook, castLook }, ...X, U: ccU, breakables, warte, D: details, THREE, eng, world, L: layout, geo, SEAT, PAINT, G, keys: {},
     top(x, z, w = 120, h = 300) { const y = layout.groundAt(x, z), c = eng.cam; G.camOverride = () => {}; G.begin(x, z, 0); G.player.hidden = true; G.pedK = 0; c.fov = 2 * Math.atan(w / 2 / h) * 180 / Math.PI; c.up.set(0, 0, -1); c.position.set(x, y + h, z); c.lookAt(x, y, z); c.up.set(0, 1, 0); c.updateProjectionMatrix(); c.updateMatrixWorld(); return y; },
     play(who = 'nika', view = 'dritte', x, z, yaw) { X.menu.closeAll(); X.demo.off(); G.flow.newGame(who, view); X.ui.show(true); G.ui.fade(false, 0); document.getElementById('lade')?.remove(); if (x !== undefined) G.begin(x, z, yaw || 0); input.ui = false; },
     go(sec, keys = {}, o = {}) { const dt = o.dt || 1 / 30, n = Math.round(sec / dt), K = set.k; if (!o.ui) input.ui = false; input.raw.clear(); for (const k in keys) if (keys[k] && K[k]) input.raw.add(K[k]); for (let i = 0; i < n; i++) { input.update(dt); X.menu.update(dt); if (o.lx) input.lx += o.lx * dt; if (o.ly) input.ly += o.ly * dt; o.f?.(i * dt); G.update(dt); X.ui.wheel(dt); X.ui.update(dt); X.tips.update(dt); X.touch.update(); input.end(); } input.raw.clear(); },
     async run(sec, keys = {}, o = {}) { const dt = o.dt || 1 / 20; for (let t = 0; t < sec; t += dt * 10) { this.go(dt * 10, keys, { ...o, dt }); await new Promise(r => setTimeout(r, 0)); } },
     look(px, py, pz, tx, ty, tz, fov = 60) { const c = eng.cam; c.fov = fov; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.updateProjectionMatrix(); c.updateMatrixWorld(); }, orbit(a, d, h, fov = 45, ty = 1) { const P = G.player; this.look(P.x + Math.sin(P.yaw + a) * d, P.y + h, P.z + Math.cos(P.yaw + a) * d, P.x, P.y + ty, P.z, fov); G.camOverride = () => {}; }, free() { G.camOverride = null; },
-    async shot(real) { await warte(); world.water.force = !real; G.update(1 / 60); X.ui.update(1 / 60); if (world.env.wet > 0.02 && eng.q.nass) G.render(1 / 60); G.render(1 / 60); const i = eng.r.info.render; return { calls: i.calls, tris: +(i.triangles / 1e6).toFixed(2), p: G.peds.list.length, v: G.veh.list.length }; } }; }
+    async shot(real) { await warte(); eng.bel.sofort = 2; world.water.force = !real; G.update(1 / 60); X.ui.update(1 / 60); if (world.env.wet > 0.02 && eng.q.nass) G.render(1 / 60); G.render(1 / 60); const i = eng.r.info.render; return { calls: i.calls, tris: +(i.triangles / 1e6).toFixed(2), p: G.peds.list.length, v: G.veh.list.length }; } }; }
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});

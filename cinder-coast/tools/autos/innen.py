@@ -159,7 +159,9 @@ def ausbau(w, ws, tuer, sx, yf, arm, belt, klassik=False, blende=True):
             yl = yf + 0.155; P0, N0 = aussen(S_, s, yl, a - 0.23); n = -N0[0]; X = norm(np.array([[0, 1.0, 0]]) - n * n[1])[0]; M = np.stack([X, n, np.cross(X, n)], 1); T += [dreh([(0.074, 0.0), (0.074, 0.005), (0.069, 0.007), (0.066, 0.003)], 30, Mt.innen if klassik else Mt.alu, 'y').bewegt(M, P0[0]), dreh([(0.0665, 0.003), (0.03, 0.006), (0, 0.007)], 30, Mt.grille, 'y').bewegt(M, P0[0])]
     b = tuer[0][1]
     for s in (1, -1): # Gurt an der B-Säule
-        yo = belt(b) + 0.27; y = np.array([yo, yo - 0.10, (yo + yf) / 2 + 0.1, yf + 0.36, yf + 0.20]); z = b - np.array([0.045, 0.04, 0.03, 0.02, 0.02]); P, N = aussen(S_, s, y, z); P = P - N * np.array([0.012, 0.016, 0.020, 0.016, 0.010])[:, None]; T += [zug(P, recht(0.0011, 0.0235), Mt.trim, hoch=(0, 0, 1)), quader(P[0] + [0, 0.012, 0], (0.012, 0.030, 0.026), 0.008, Mt.innen), quader(P[2] - N[2] * 0.002, (0.0025, 0.021, 0.027), 0.002, Mt.alu)]
+        yo = belt(b) + 0.27
+        while yo > belt(b) + 0.04 and abs(aussen(S_, s, yo + 0.03, b - 0.045)[0][0][0]) > 1.3: yo -= 0.02 # flache Dächer: Umlenkung unter die Dachkante
+        y = np.array([yo, yo - 0.10, (yo + yf) / 2 + 0.1, yf + 0.36, yf + 0.20]); z = b - np.array([0.045, 0.04, 0.03, 0.02, 0.02]); P, N = aussen(S_, s, y, z); P = P - N * np.array([0.012, 0.016, 0.020, 0.016, 0.010])[:, None]; T += [zug(P, recht(0.0011, 0.0235), Mt.trim, hoch=(0, 0, 1)), quader(P[0] + [0, 0.012, 0], (0.012, 0.030, 0.026), 0.008, Mt.innen), quader(P[2] - N[2] * 0.002, (0.0025, 0.021, 0.027), 0.002, Mt.alu)]
     w.innen += T
 def innenspiegel(P, lod=0): # am Scheibenrand oben
     q = [quader((0, 0, 0), (0.115, 0.032, 0.012), 0.010, Mt.piano), Netz(np.array([[-0.105, -0.025, 0.0125], [0.105, -0.025, 0.0125], [0.105, 0.025, 0.0125], [-0.105, 0.025, 0.0125]]), np.tile([0, 0, 1.0], (4, 1)), [[0, 1, 2], [0, 2, 3]], Mt.mirror)]; D = drehung('y', np.pi - 0.25) @ drehung('x', 0.12); return eins([k.bewegt(D, P) for k in q] + [rohr(np.array([np.array(P) + [0, 0.0, 0.012], np.array(P) + [0, 0.03, 0.05], np.array(P) + [0, 0.055, 0.085]]), 0.009, Mt.innen, 8)])

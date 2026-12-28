@@ -100,10 +100,12 @@ class Bau(Wagen):
         a = np.linspace(-1, 1, 15 if s.lod == 0 else 5); P, N = strahl(F, np.stack([a * 0 + 1.4, y + a * 0.0, z + a * lang], 1), (-1, 0, 0)); h = 0.020 * (1 - np.abs(a) ** 6) + 0.001; s.teil.append(leiste(P + N * h[:, None], N, recht(hoch, 0.0065, 0.005, 2) if s.lod == 0 else recht(hoch, 0.006), m))
     # Scheibenwischer auf der Frontscheibe: Arm und Blatt
     def wischer(s, x0, x1, y0=0.0, spiegelb=True, l=0.03):
+        if not hasattr(s, 'wisch'): s.wisch = []
+        s.wisch.append([x0, x1]) # Drehpunkt und Blattende: Im Spiel zeichnet src/render/scheiben.js die Wischer, dieses Netz dient nur der Vorschau (Material 70)
         if s.lod == 2: return
         F = s.F; t = np.linspace(0, 1, 12 if s.lod == 0 else 4); o = []
         for a, b, y1 in ((x0, x1, y0), ):
-            x = a + (b - a) * t; zz = x * 0 + F.zf; y = F.belt(1.0) * 0 + y1 + 0.028 * t + 0.022 * (x / 0.7) ** 2 * 0; S0 = np.stack([x, y, zz], 1); P, N = strahl(F, S0, (0, 0, -1)); o.append(leiste(P + N * 0.010, N, recht(0.006, 0.006, 0.002, 2), Mt.trim)); i = np.array([0.0, 0.25, 0.5]); x = a - 0.02 + (b - a) * i * 0.98; P2, N2 = strahl(F, np.stack([x, y1 - 0.02 + 0.055 * i, x * 0 + F.zf], 1), (0, 0, -1)); o.append(leiste(P2 + N2 * np.array([0.012, 0.024, 0.02])[:, None], N2, recht(0.008, 0.004, 0.002, 2), Mt.trim, skala=[1.5, 1, 0.7])); o.append(kugel(P2[0] + N2[0] * 0.01, 0.017, Mt.trim, 10, 6, (1, 0.8, 1)))
+            x = a + (b - a) * t; zz = x * 0 + F.zf; y = F.belt(1.0) * 0 + y1 + 0.028 * t + 0.022 * (x / 0.7) ** 2 * 0; S0 = np.stack([x, y, zz], 1); P, N = strahl(F, S0, (0, 0, -1)); o.append(leiste(P + N * 0.010, N, recht(0.006, 0.006, 0.002, 2), Mt.wischer)); i = np.array([0.0, 0.25, 0.5]); x = a - 0.02 + (b - a) * i * 0.98; P2, N2 = strahl(F, np.stack([x, y1 - 0.02 + 0.055 * i, x * 0 + F.zf], 1), (0, 0, -1)); o.append(leiste(P2 + N2 * np.array([0.012, 0.024, 0.02])[:, None], N2, recht(0.008, 0.004, 0.002, 2), Mt.wischer, skala=[1.5, 1, 0.7])); o.append(kugel(P2[0] + N2[0] * 0.01, 0.017, Mt.wischer, 10, 6, (1, 0.8, 1)))
         s.ganz += o
     def auspuff(s, x, y, r=0.034, r2=None, z=None, lang=0.16, m=Mt.chrome, vor=0.012):
         if s.lod == 2: return

@@ -62,7 +62,7 @@ def baue(name, lod=0, roh=False): # liefert {'': Karosserie, 'i': Innenraum (nur
     voll = sauber(w.q) if roh else einfach(w.q, 2 * z, f[0], f[1], rw=f[2]); I = None if inn is None else sauber(inn) if roh else einfach(inn, 38000, 0.0007, 0.05)
     o[''] = packe(voll, np.ones(len(voll.V))) if roh else packe(*verdeckung(voll, I, n=40, weit=0.7, fein=True)) if lod == 0 else packe(voll, verdeckung(voll, I, n=24, weit=0.7))
     if I is not None: o['@i'] = packe(I, np.ones(len(I.V))) if roh else packe(*verdeckung(I, voll, n=48, weit=0.6, fein=True))
-    print(name, lod, ' '.join('%s P %d D %d KB %d' % (k, r['n'], r['t'], len(r['bytes']) * 3 // 4096) for k, r in o.items()), 'form %.1fs gesamt %.1fs' % (t1 - t, time.time() - t), flush=True); return o, meta
+    print(name, lod, ' '.join('%s P %d D %d KB %d' % (k, r['n'], r['t'], len(r['bytes']) * 3 // 4096) for k, r in o.items()), 'form %.1fs gesamt %.1fs' % (t1 - t, time.time() - t), flush=True); meta['wisch'] = getattr(w, 'wisch', []); return o, meta
 if __name__ == '__main__':
     out = {}; mt = {}
     for a in sys.argv[2:]:

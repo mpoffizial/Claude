@@ -1,6 +1,6 @@
 # Karosserie als Formel: Seiten-, Dach-, Bug- und Heckflächen mit eigenen Radien, dazu die Kabine; Werkzeuge für Fenster, Fugen, Leuchten, Radhäuser
 from netz import *
-M = dict(paint=0, glass=1, trim=2, chrome=3, lens=4, tail=5, turn=6, dark=7, paint2=8, gap=9, drl=10, mirror=11, rubber=12, rim=13, brake=14, reverse=15, housing=16, interior=17, plate=18, blueLight=19, redLight=20, wood=21, grille=22, door=23, roof=24, piano=25, cover=26, leder=27, teppich=28, schirm=29, alu=30, scheibe=31, flanke=32, innen=33, himmel=34, reflektor=35, sattel=36, kabel=37, rotglas=38, spiegelweiss=39, lauf=40, felge2=41, anzeige=42)
+M = dict(paint=0, glass=1, trim=2, chrome=3, lens=4, tail=5, turn=6, dark=7, paint2=8, gap=9, drl=10, mirror=11, rubber=12, rim=13, brake=14, reverse=15, housing=16, interior=17, plate=18, blueLight=19, redLight=20, wood=21, grille=22, door=23, roof=24, piano=25, cover=26, leder=27, teppich=28, schirm=29, alu=30, scheibe=31, flanke=32, innen=33, himmel=34, reflektor=35, sattel=36, kabel=37, rotglas=38, spiegelweiss=39, lauf=40, felge2=41, anzeige=42, wischer=70)
 class Mt: pass
 for k, v in M.items(): setattr(Mt, k, v)
 def sab(t, r): return np.sqrt(t * t + r * r) - r            # |t| mit runder Spitze
