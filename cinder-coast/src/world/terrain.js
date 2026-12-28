@@ -38,7 +38,7 @@ export class Terrain {
 const [rx0, rz0] = airPt(0, -290), [rx1, rz1] = airPt(0, 290);
 export function terrainMaterial() {
   return std({ roughness: 0.95 }, {
-    key: 'terrain', wet: true, uniforms: { uRun: { value: new THREE.Vector4(rx0, rz0, rx1, rz1) }, uRauh, ...uFl },
+    key: 'terrain', wet: 'boden', uniforms: { uRun: { value: new THREE.Vector4(rx0, rz0, rx1, rz1) }, uRauh, ...uFl },
     vPars: 'attribute vec4 aB; varying vec4 vB; varying vec3 vN0;', vMain: 'vB = aB; vN0 = normal;',
     fPars: FL_GLSL + /* glsl */`varying vec4 vB; varying vec3 vN0; uniform vec4 uRun; uniform float uRauh; vec3 gNw;${BRAND_GLSL}
 float gL( vec3 c ) { return dot( c, vec3( 0.25, 0.65, 0.1 ) ); }`,

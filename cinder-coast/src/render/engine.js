@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import { U } from './mat.js';
 import { clamp, damp } from '../core/math.js';
+import { Vorbild, Regenkarte } from './nass.js';
 
 export const PRESETS = {
-  niedrig: { scale: 0.7, msaa: 0, fxaa: 1, ao: 0, bloom: 1, rays: 0, shadow: 1, view: 0.55, veg: 0.4, water: 1, dpr: 1, env: 1, probe: 0, mir: 0, wolken: 0 },
-  mittel: { scale: 0.85, msaa: 0, fxaa: 1, ao: 1, bloom: 1, rays: 0, shadow: 2, view: 0.8, veg: 0.7, water: 1, dpr: 1.25, env: 1, probe: 64, mir: 384, wolken: 1 },
-  hoch: { scale: 1, msaa: 4, fxaa: 0, ao: 1, bloom: 1, rays: 1, shadow: 3, view: 1, veg: 1, water: 2, dpr: 1.5, env: 1, probe: 128, mir: 640, wolken: 2 },
-  ultra: { scale: 1, msaa: 4, fxaa: 0, ao: 2, bloom: 1, rays: 1, shadow: 4, view: 1.35, veg: 1.3, water: 2, dpr: 2, env: 1, probe: 256, mir: 1024, wolken: 3 },
+  niedrig: { scale: 0.7, msaa: 0, fxaa: 1, ao: 0, bloom: 1, rays: 0, shadow: 1, view: 0.55, veg: 0.4, water: 1, dpr: 1, env: 1, probe: 0, mir: 0, wolken: 0, nass: 0 },
+  mittel: { scale: 0.85, msaa: 0, fxaa: 1, ao: 1, bloom: 1, rays: 0, shadow: 2, view: 0.8, veg: 0.7, water: 1, dpr: 1.25, env: 1, probe: 64, mir: 384, wolken: 1, nass: 1 },
+  hoch: { scale: 1, msaa: 4, fxaa: 0, ao: 1, bloom: 1, rays: 1, shadow: 3, view: 1, veg: 1, water: 2, dpr: 1.5, env: 1, probe: 128, mir: 640, wolken: 2, nass: 2 },
+  ultra: { scale: 1, msaa: 4, fxaa: 0, ao: 2, bloom: 1, rays: 1, shadow: 4, view: 1.35, veg: 1.3, water: 2, dpr: 2, env: 1, probe: 256, mir: 1024, wolken: 3, nass: 3 },
 };
 const SH = [null, { n: 1, size: 1024, r: [34] }, { n: 2, size: 1536, r: [24, 120] }, { n: 3, size: 2048, r: [18, 75, 380] }, { n: 3, size: 3072, r: [20, 95, 560] }];
 // Tonkurve: AgX (aus three.js) mit etwas mehr Kontrast und Farbe, damit Lichter wie bei einer Kamera ausbleichen
@@ -23,7 +24,7 @@ export class Engine {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false; r.setPixelRatio(1);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1.6, 0.2, 9000); this.vmCam = new THREE.PerspectiveCamera(52, 1.6, 0.012, 60); this.vmCam.layers.set(1); this.vmOn = false;
     this.lights = []; this.q = { ...PRESETS.hoch }; this.dyn = 1; this.exposure = 0.5; this.grade = { sat: 1.06, con: 1.05, warm: 0, vig: 0.28, grain: 0.02, fade: 0, red: 0, blur: 0, flash: 0, drug: 0, dof: 0, focus: 8 }; this.sunVis = 1; this.sunDir = U.uSunDir.value;
-    this.quad = new THREE.Mesh(FULL); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera(); this.frame = 0; this.prevVP = new THREE.Matrix4(); this.w = this.h = 2; this.buildPasses(); this.setQuality({});
+    this.quad = new THREE.Mesh(FULL); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera(); this.frame = 0; this.prevVP = new THREE.Matrix4(); this.w = this.h = 2; this.vor = new Vorbild(this); this.regen = new Regenkarte(this); this.cam.layers.enable(4); this.buildPasses(); this.setQuality({});
   }
   buildPasses() {
     const t = () => ({ value: null }), D = { tDepth: t(), uProj: { value: new THREE.Vector4() }, uNF: { value: new THREE.Vector2() } }; this.D = D;
@@ -113,8 +114,9 @@ void main() { vec2 uv = vUv; if ( uDrug > 0.0 ) uv += vec2( sin( uv.y * 9.0 + uT
   }
   render(dt) {
     const r = this.r, q = this.q, c = this.cam, D = this.D; this.frame++; r.info.reset(); this.resize(); c.updateMatrixWorld(); U.uPx.value = Math.tan(c.fov * 0.00872665) / this.h * (q.msaa ? 0.55 : 1);
-    r.setRenderTarget(this.rt); r.autoClear = true; r.render(this.scene, c);
-    if (this.vmOn) { this.vmSchatten(); r.setRenderTarget(this.rt); const gl = r.getContext(), vc = this.vmCam; vc.position.copy(c.position); vc.quaternion.copy(c.quaternion); vc.updateMatrixWorld(); r.autoClear = false; const en = r.shadowMap.enabled; r.shadowMap.enabled = en; r.shadowMap.autoUpdate = false; gl.depthRange(0, 0.04); const bg = this.scene.background; r.render(this.scene, this.vmCam); gl.depthRange(0, 1); r.shadowMap.autoUpdate = true; r.autoClear = true; this.scene.background = bg; }
+    this.vor.vorher(c); const nach = this.vor.an, S = this.scene; if (nach) c.layers.disable(4); r.setRenderTarget(this.rt); r.autoClear = true; r.render(S, c); this.vor.nachher(c); S.matrixWorldAutoUpdate = false;
+    if (nach) { const m = c.layers.mask; c.layers.set(4); r.setRenderTarget(this.rt); r.autoClear = r.shadowMap.autoUpdate = false; r.render(S, c); r.autoClear = r.shadowMap.autoUpdate = true; c.layers.mask = m; c.layers.enable(4); } // Lichthöfe, Regen und Rauch erst nach der Kopie: sie gehören nicht ins Spiegelbild
+    if (this.vmOn) { this.vmSchatten(); r.setRenderTarget(this.rt); const gl = r.getContext(), vc = this.vmCam; vc.position.copy(c.position); vc.quaternion.copy(c.quaternion); vc.updateMatrixWorld(); r.autoClear = false; const en = r.shadowMap.enabled; r.shadowMap.enabled = en; r.shadowMap.autoUpdate = false; gl.depthRange(0, 0.04); const bg = this.scene.background; r.render(this.scene, this.vmCam); gl.depthRange(0, 1); r.shadowMap.autoUpdate = true; r.autoClear = true; this.scene.background = bg; } S.matrixWorldAutoUpdate = true;
     D.tDepth.value = this.rt.depthTexture; const p = c.projectionMatrix.elements; D.uProj.value.set(1 / p[0], 1 / p[5], 0, 0); D.uNF.value.set(c.near, c.far); const F = this.mFinal.uniforms, g = this.grade;
     if (q.ao) { const v = this.vmCam.projectionMatrix.elements; this.mAO.uniforms.uProjV.value.set(1 / v[0], 1 / v[5], 0, 0); this.mAO.uniforms.uPx.value.set(1 / this.ao[0].width, 1 / this.ao[0].height); this.blit(this.mAO, this.ao[0]); this.mABlur.uniforms.tA.value = this.ao[0].texture; this.mABlur.uniforms.uD.value.set(1 / this.ao[0].width, 0); this.blit(this.mABlur, this.ao[1]); this.mABlur.uniforms.tA.value = this.ao[1].texture; this.mABlur.uniforms.uD.value.set(0, 1 / this.ao[0].height); this.blit(this.mABlur, this.ao[0]); }
     { let src = this.rt; const d = this.mDown.uniforms, u = this.mUp.uniforms; d.uExp.value = this.exposure; for (let i = 0; i < this.bl.length; i++) { d.tA.value = src.texture; d.uPx.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i === 0 ? 1 : 0; this.blit(this.mDown, this.bl[i]); src = this.bl[i]; } r.autoClear = false; for (let i = this.bl.length - 1; i > 0; i--) { u.tA.value = this.bl[i].texture; u.uPx.value.set(1 / this.bl[i].width, 1 / this.bl[i].height); u.uK.value = 0.85; this.blit(this.mUp, this.bl[i - 1]); } r.autoClear = true; }

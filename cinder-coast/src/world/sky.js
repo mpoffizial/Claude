@@ -26,10 +26,10 @@ export class Sky {
 void main(){ float a = ( vUv.x - 0.5 ) * 6.2831853, e = ( vUv.y - 0.5 ) * 2.0; e = sign( e ) * e * e * 1.5707963; vec3 d = vec3( sin( a ) * cos( e ), sin( e ), cos( a ) * cos( e ) ); gl_FragColor = vec4( sky( d, s, hz ), 1.0 ); }` });
     this.quadScene = new THREE.Scene(); this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.lutMat); this.quad.frustumCulled = false; this.quadScene.add(this.quad);
-    this.u = { tLut: { value: this.lut.texture }, uCover: { value: 0.45 }, uCloudCol: { value: new THREE.Color(1, 1, 1) }, uCloudDark: { value: new THREE.Color(0.4, 0.45, 0.5) }, uStars: { value: 0 }, uMoonDir: { value: this.moonDir }, uExp: { value: 1 }, uEnv: { value: 0 }, uSunDisc: { value: 1 }, uNightSky: { value: new THREE.Color(0.004, 0.007, 0.016) }, uGround: { value: new THREE.Color(0.1, 0.1, 0.1) }, uGlow: { value: new THREE.Color(0, 0, 0) } }; this.wolken = new Wolken(renderer); Object.assign(this.u, this.wolken.u);
+    this.u = { tLut: { value: this.lut.texture }, uCover: { value: 0.45 }, uCloudCol: { value: new THREE.Color(1, 1, 1) }, uCloudDark: { value: new THREE.Color(0.4, 0.45, 0.5) }, uStars: { value: 0 }, uMoonDir: { value: this.moonDir }, uExp: { value: 1 }, uEnv: { value: 0 }, uSunDisc: { value: 1 }, uNightSky: { value: new THREE.Color(0.004, 0.007, 0.016) }, uGround: { value: new THREE.Color(0.1, 0.1, 0.1) }, uGlow: { value: new THREE.Color(0, 0, 0) }, uDeck: { value: new THREE.Vector2() } }; this.wolken = new Wolken(renderer); Object.assign(this.u, this.wolken.u);
     this.mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...U, ...this.u },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4( mat3( modelViewMatrix ) ) * vec4( position, 1.0 ); gl_Position = p.xyww; }',
-      fragmentShader: /* glsl */`varying vec3 vD; uniform sampler2D tLut, uNoise; uniform float uTime, uCover, uStars, uExp, uEnv, uSunDisc, uLightning; uniform vec3 uSunDir, uMoonDir, uCloudCol, uCloudDark, uFogCol, uFogSun, uFogP, uNightSky, uGround, uSunCol, uGlow;
+      fragmentShader: /* glsl */`varying vec3 vD; uniform sampler2D tLut, uNoise; uniform float uTime, uCover, uStars, uExp, uEnv, uSunDisc, uLightning; uniform vec3 uSunDir, uMoonDir, uCloudCol, uCloudDark, uFogCol, uFogSun, uFogP, uNightSky, uGround, uSunCol, uGlow; uniform vec2 uDeck; // geschlossene Decke, Nebel bis in den Himmel
 vec3 lut( vec3 d ) { float e = asin( clamp( d.y, -1.0, 1.0 ) ) / 1.5707963; e = sign( e ) * sqrt( abs( e ) ); return texture2D( tLut, vec2( atan( d.x, d.z ) / 6.2831853 + 0.5, e * 0.5 + 0.5 ) ).rgb; }
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 ${WOLKE_GLSL}
@@ -40,12 +40,13 @@ void main(){
 	if ( uStars > 0.01 && d.y > 0.0 ) { vec3 q = d * 210.0; vec2 sp = vec2( atan( d.x, d.z ) * 95.0, d.y * 150.0 ); vec2 ci = floor( sp ); float h = h21( ci ); vec2 o = fract( sp ) - 0.5 - ( vec2( h21( ci + 3.1 ), h21( ci + 9.7 ) ) - 0.5 ) * 0.7;
 		float s = step( 0.93, h ) * smoothstep( 0.09 + 0.06 * fract( h * 91.0 ), 0.0, length( o ) ); s *= 0.65 + 0.35 * sin( uTime * ( 2.0 + h * 5.0 ) + h * 50.0 ); c += mix( vec3( 1.0, 0.86, 0.7 ), vec3( 0.75, 0.87, 1.0 ), fract( h * 37.0 ) ) * s * uStars * smoothstep( 0.04, 0.5, d.y ) * ( 0.12 + 0.9 * pow( fract( h * 53.0 ), 5.0 ) );
 		float mw = texture2D( uNoise, vec2( d.x * 0.6 + d.y * 0.4, d.z * 0.5 ) ).r; c += vec3( 0.05, 0.055, 0.09 ) * smoothstep( 0.35, 0.8, mw ) * smoothstep( 0.32, 0.0, abs( d.x * 0.7 - d.z * 0.5 + d.y * 0.25 - 0.1 ) ) * uStars * smoothstep( 0.05, 0.4, d.y ) * 0.6; }
+	c = mix( c, uFogCol * ( 0.92 + 0.3 * dd.y ), uDeck.x );
 	float md = dot( d, uMoonDir ); if ( uStars > 0.01 ) { float r = acos( clamp( md, -1.0, 1.0 ) ); vec3 t = normalize( cross( uMoonDir, vec3( 0.0, 1.0, 0.0 ) ) ); vec2 mp = vec2( dot( d, t ), dot( d, cross( t, uMoonDir ) ) ) / 0.024;
 		float cr = texture2D( uNoise, mp * 0.17 + 0.2 ).r; c += ( vec3( 1.0, 0.96, 0.86 ) * smoothstep( 1.0, 0.93, length( mp ) ) * ( 0.55 + 0.6 * cr ) * 2.2 * step( 0.0, md ) + vec3( 0.25, 0.3, 0.42 ) * pow( max( md, 0.0 ), 90.0 ) * 0.28 ) * uStars; }
 	float disc = smoothstep( 0.99992, 0.99997, mu ) * uSunDisc; vec3 sun = uSunCol * ( disc * 26.0 + pow( mu, 900.0 ) * 0.5 * uSunDisc );
 	float ca = 0.0; vec3 cc = vec3( 0.0 ); if ( d.y > 0.0 ) { vec4 w = ccWolken( d, c ); ca = w.a; cc = w.rgb + uLightning * vec3( 0.7, 0.8, 1.0 ) * ca * ( 0.5 + 0.5 * w.a ); }
 	c = c * ( 1.0 - ca ) + cc + sun * ( 1.0 - ca ) * ( 1.0 - ca );
-	float hz = exp( - max( d.y, 0.0 ) * ( 16.0 / max( uFogP.z, 0.6 ) ) ) * clamp( uFogP.z * 0.55, 0.0, 1.0 ); vec3 fc = mix( uFogCol, uFogSun, pow( mu, 6.0 ) ); c = mix( c, fc, hz );
+	float hz = exp( - max( d.y, 0.0 ) * ( 16.0 / max( uFogP.z, 0.6 ) ) ) * clamp( uFogP.z * 0.55, 0.0, 1.0 ); vec3 fc = mix( uFogCol, uFogSun, pow( mu, 6.0 ) ); hz = max( hz, uDeck.y * ( 1.0 - exp( - uFogP.x * exp( - uFogP.y * max( cameraPosition.y, 0.0 ) ) / ( uFogP.y * max( d.y, 0.002 ) ) ) ) ); c = mix( c, fc, hz );
 	if ( uEnv > 0.5 && d.y < 0.0 ) c = mix( fc, uGround, smoothstep( 0.0, -0.12, d.y ) );
 	gl_FragColor = vec4( min( c, vec3( 60.0 ) ), 1.0 ); }` });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.mat); this.dome.frustumCulled = false; this.dome.renderOrder = -10;

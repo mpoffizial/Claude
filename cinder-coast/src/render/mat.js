@@ -10,6 +10,9 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogSun: { value: new THREE.Color(1, 0.8, 0.6) }, uFogP: { value: new THREE.Vector3(0.00022, 0.0045, 1) },
   uNoise: { value: null }, uProbe: { value: null }, uProbeP: { value: new THREE.Vector4(0, 0, 0, 0) }, uProbeB: { value: new THREE.Vector3(0, 30, 7) }, // Spiegelkarte: Mitte + Stärke, Bodenhöhe, gedachter Wandabstand, Stufen
+  uVor: { value: null }, uVorM: { value: new THREE.Matrix4() }, uVorP: { value: new THREE.Vector4() }, uVorQ: { value: new THREE.Vector4(1, 1, 0, 0) }, // letztes Bild als Spiegelquelle für nasse Böden (nass.js)
+  uLaP: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uLaC: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, // nächste Laternen: Ort, Bündelung, Lichtstärke (Glanzbahnen auf Nässe)
+  uReS: { value: null }, uReM: { value: new THREE.Matrix4() }, uReg: { value: new THREE.Vector4(0, 1, 0, 0) }, // Regenkarte (nass.js): Tiefe dem Regen entgegen, Welt→Karte, Richtung zum Himmel + Stärke
   uPx: { value: 0.0008 }, uAuge: { value: new THREE.Vector4(0, 0, 0, 1) }, uNah: { value: 0 }, uUhr: { value: 10 }, // Hauptkamera (Ort, Zoom) und Grenze zwischen Hausteilen und fernen Quadern
   uFocus: { value: new THREE.Vector3() }, uLightning: { value: 0 }, uWoD: { value: new THREE.Vector4(0, 0, 0.6, 0) }, uWoE: { value: 6 }, // Wolkenschatten: Zug x/z, Schwelle, Stärke; Kantenschärfe
   // bewegliche Lichtquellen (Mündungsfeuer, Explosionen, Blaulicht) und Scheinwerferkegel
@@ -67,10 +70,48 @@ const PROBE = /* glsl */`
 #define CC_PROBE
 uniform samplerCube uProbe; uniform vec4 uProbeP; uniform vec3 uProbeB; vec4 ccEnvK = vec4( 1.0, 1.0, 1.0, 0.0 );
 // c: Himmelsspiegelung als Rückfall. Der Strahl trifft den Boden oder eine gedachte Häuserwand rund um die Kartenmitte
-vec3 ccSpiegel( vec3 R, float r, vec3 c ) {
+vec3 ccUmfeld( vec3 R, float r, vec3 c ) {
 	c *= ccEnvK.rgb; if ( uProbeP.w < 0.01 || r > 0.78 ) return c; vec3 o = vWPos - uProbeP.xyz; float q = uProbeB.y, l = length( o.xz ); float w = smoothstep( q * 1.9, q * 1.05, l ) * smoothstep( 0.78, 0.5, r ) * smoothstep( 60.0, 25.0, abs( o.y ) ) * uProbeP.w; if ( w < 0.004 ) return c;
 	float a = dot( R.xz, R.xz ) + 1e-5, b = dot( o.xz, R.xz ), k = max( q, l * 1.05 ), t = ( - b + sqrt( max( b * b - a * ( l * l - k * k ), 0.0 ) ) ) / a; t = min( t, 400.0 ); if ( R.y < -0.002 ) { float g = ( uProbeB.x - vWPos.y ) / R.y; if ( g > 0.0 ) t = min( t, g ); }
 	return mix( c, textureLod( uProbe, o + R * t, uProbeB.z * r * ( 1.7 - 0.7 * r ) ).rgb, w ); }
+#ifndef CC_VOR
+vec3 ccSpiegel( vec3 R, float r, vec3 c ) { return ccUmfeld( R, r, c ); }
+#endif
+`;
+// Nasser Boden: der gespiegelte Strahl wird im letzten Bild gesucht (nächste Punkte je Zelle, grob bis fein), sein Treffer entlang der Bildsenkrechten
+// so weit verwischt, wie der Wasserfilm auf rauem Grund streut. Ohne Treffer bleiben Würfelkarte und Himmel.
+const VOR = /* glsl */`
+#define CC_VOR
+uniform sampler2D uVor; uniform mat4 uVorM; uniform vec4 uVorP, uVorQ; vec3 ccVN = vec3( 0.0, 1.0, 0.0 ); float ccNaB = 0.0, ccGl = 0.0, ccBo = 0.0; // Normale und Stärke des Wasserfilms; Bodenfläche
+uniform highp sampler2DShadow uReS; uniform mat4 uReM; uniform vec4 uReg;
+// 1: unter freiem Himmel, 0: unter einem Dach; Mittel über einen Kreis von r Metern
+float ccFrei( vec3 p, float r ) { if ( uReg.w < 0.01 ) return 1.0; vec3 c = ( uReM * vec4( p, 1.0 ) ).xyz; vec2 q = abs( c.xy * 2.0 - 1.0 ); float m = max( q.x, q.y ); if ( m > 0.98 || c.z > 1.0 ) return 1.0; float k = r * length( vec3( uReM[ 0 ].x, uReM[ 1 ].x, uReM[ 2 ].x ) ), s = 0.0; c.z -= 0.0015;
+	for ( int i = 0; i < 7; i ++ ) { float a = float( i ) * 2.399963, l = sqrt( ( float( i ) + 0.3 ) / 7.0 ) * k; s += texture( uReS, vec3( c.xy + vec2( cos( a ), sin( a ) ) * l, c.z ) ); } return mix( 1.0, s / 7.0, uReg.w * smoothstep( 0.98, 0.88, m ) ); }
+vec3 ccKern( vec2 p, vec2 d, float a, float b, float w ) { float l = max( b - a, 1.0 ); vec2 S = 1.0 / uVorP.xy; return textureGrad( uVor, ( p + d * ( a + b ) * 0.5 ) * S, d * l * S, vec2( - d.y, d.x ) * max( w, l * 0.066 ) * S ).rgb; }
+vec4 ccBild( vec3 P, vec3 R, float al ) {
+	vec4 a = uVorM * vec4( P, 1.0 ), b = uVorM * vec4( R, 0.0 ); if ( a.w < 0.3 ) return vec4( 0.0 ); vec2 S = uVorP.xy; float k0 = 1.0 / a.w; vec2 p0 = ( a.xy * k0 * 0.5 + 0.5 ) * S; if ( p0.x < 0.0 || p0.y < 0.0 || p0.x > S.x || p0.y > S.y ) return vec4( 0.0 );
+	float k1 = 0.0; vec2 p1; if ( b.w > 1e-3 ) p1 = b.xy / b.w; else { vec4 e = a + b * min( ( a.w - 0.25 ) / max( - b.w, 1e-4 ), 300.0 ); k1 = 1.0 / e.w; p1 = e.xy * k1; } p1 = ( p1 * 0.5 + 0.5 ) * S;
+	vec2 D = p1 - p0; float N = max( max( abs( D.x ), abs( D.y ) ), 1.0 ); vec2 d = D / N; if ( abs( d.x ) < 1e-5 ) d.x = 1e-5; if ( abs( d.y ) < 1e-5 ) d.y = 1e-5; float dk = ( k1 - k0 ) / N; vec2 g = ( step( vec2( 0.0 ), d ) * S - p0 ) / d; float M = min( N, min( g.x, g.y ) - 0.05 ), n = 1.0; int L = 1, st = 0, Z = int( uVorP.w );
+	for ( int i = 0; i < 64; i ++ ) { if ( n >= M || i >= Z ) break; vec2 p = p0 + d * n; float s = float( 1 << L ); vec2 c = floor( p / s ), e = ( ( c + step( vec2( 0.0 ), d ) ) * s - p ) / d; float dn = min( e.x, e.y ) + 0.02, ks = texelFetch( uVor, ivec2( c ), L ).a;
+		if ( L > 0 ) { if ( k0 + dk * ( dk < 0.0 ? n + dn : n ) > ks ) { n += dn; if ( floor( ( p0 + d * n ) / s * 0.5 ) != floor( c * 0.5 ) ) L = min( L + 1, 6 ); } else L --; }
+		else { float kr = max( k0 + dk * ( n + dn * 0.5 ), 1e-6 ); if ( kr < ks * 0.998 ) { float w = 1.0 / kr, ws = 1.0 / ks; if ( w - ws < 0.45 + 0.03 * ws + abs( dk ) * w * w * 1.5 ) { st = 1; if ( abs( dk ) > 1e-9 ) n = clamp( ( ks - k0 ) / dk, n - 1.0, n + 1.5 ); break; } n += max( dn, 1.6 ); } else { n += dn; if ( floor( ( p0 + d * n ) * 0.5 ) != floor( c * 0.5 ) ) L = 1; } } }
+	if ( st == 0 ) { if ( M < N - 0.5 || b.w <= 1e-3 ) return vec4( 0.0 ); n = N; st = 2; } // nichts getroffen oder verdeckt: Bildpunkt in der gespiegelten Richtung
+	vec2 X = ( p0 + d * n ) / S * 2.0 - 1.0; float t = 1e4, q; if ( st == 2 ) q = 1.0 / b.w; else { t = abs( d.y ) > abs( d.x ) ? ( a.y - X.y * a.w ) / ( X.y * b.w - b.y ) : ( a.x - X.x * a.w ) / ( X.x * b.w - b.x ); t = max( t, 0.0 ); q = t * max( k0 + dk * n, 0.0 ); }
+	// Fußpunkt des Treffers: tiefer kann das Spiegelbild nicht reichen, darunter läge schon wieder Boden
+	vec4 h = uVorM * vec4( P + vec3( R.x, 0.0, R.z ) * t, 1.0 ); float nb = h.w > 0.1 ? clamp( dot( ( h.xy / h.w * 0.5 + 0.5 ) * S - p0, d ) / dot( d, d ), 0.0, n ) : 0.0;
+	float f = uVorQ.x * q, sv = al * f, sh = al * 1.7 * abs( R.y ) * f + 0.6; vec3 c; if ( sv < 1.2 ) c = ccKern( p0, d, n - 0.5, n + 0.5, 1.0 ); else c = ccKern( p0, d, max( n - 1.2 * sv, nb ), min( n + 1.2 * sv, M ), sh ) * 0.30 + ccKern( p0, d, max( n - 3.0 * sv, nb ), min( n + 3.0 * sv, M ), sh * 1.5 ) * 0.43 + ccKern( p0, d, max( n - 8.0 * sv, nb ), min( n + 8.0 * sv, M ), sh * 2.5 ) * 0.27;
+	vec2 u = ( p0 + d * n ) / S; return vec4( c, uVorP.z * smoothstep( 0.0, 0.05, min( u.x, 1.0 - u.x ) ) * smoothstep( 0.0, 0.12, 1.0 - u.y ) ); }
+uniform vec4 uLaP[8]; uniform vec3 uLaC[8];
+float ccGgx( vec3 n, vec3 v, vec3 l, float a ) { vec3 h = normalize( v + l ); float nl = max( dot( n, l ), 0.0 ), nv = max( dot( n, v ), 0.03 ), nh = max( dot( n, h ), 0.0 ), q = a * a, k = nh * nh * ( q - 1.0 ) + 1.0; return nl * q / ( 3.1416 * k * k ) * 0.5 / max( nl * sqrt( nv * nv * ( 1.0 - q ) + q ) + nv * sqrt( nl * nl * ( 1.0 - q ) + q ), 1e-4 ) * ( 0.02 + 0.98 * pow( 1.0 - max( dot( v, h ), 0.0 ), 5.0 ) ); }
+// Glanz der Lampen auf dem Wasserfilm: flach gesehen wird daraus die lange Lichtbahn zum Betrachter
+vec3 ccGlanz( vec3 p, vec3 n, float r ) { vec3 v = normalize( cameraPosition - p ), s = vec3( 0.0 ); float a = r * r;
+	if ( uNight > 0.02 ) { for ( int i = 0; i < 8; i ++ ) { if ( uLaC[ i ].x <= 0.0 ) continue; vec3 d = uLaP[ i ].xyz - p; float q = dot( d, d ), l = sqrt( q ); d /= l; if ( d.y <= 0.0 ) continue; s += uLaC[ i ] * ( ( 0.86 * pow( d.y, uLaP[ i ].w ) + 0.14 * smoothstep( 0.05, 0.75, d.y ) ) / q * ccGgx( n, v, d, min( a + 0.09 / l, 1.0 ) ) ); } s *= uNight * uLampGain; }
+	for ( int i = 0; i < 6; i ++ ) { vec3 d = uPLp[ i ].xyz - p; float q = dot( d, d ), R = uPLp[ i ].w; if ( q < R * R ) { float w = 1.0 - q / ( R * R ), l = sqrt( q + 1e-4 ); s += uPLc[ i ] * ( 3.14 * w * w / ( 1.0 + q * 0.35 ) * ccGgx( n, v, d / l, min( a + 0.09 / l, 1.0 ) ) ); } }
+	for ( int i = 0; i < 3; i ++ ) { vec3 d = p - uSLp[ i ].xyz; float l = length( d ), R = uSLp[ i ].w; if ( l < R ) { d /= max( l, 1e-3 ); float c = dot( d, uSLd[ i ].xyz ), k = smoothstep( uSLd[ i ].w - 0.12, mix( uSLd[ i ].w, 1.0, 0.55 ), c ), w = 1.0 - l / R; if ( k > 0.0 ) s += uSLc[ i ] * ( 3.14 * k * w * w / ( 1.0 + l * l * 0.004 ) * ccGgx( n, v, - d, min( a + 0.1 / l, 1.0 ) ) ); } }
+	return s; }
+vec3 ccSpiegel( vec3 R, float r, vec3 c ) {
+	if ( ccNaB < 0.01 ) return ccUmfeld( R, r, c ); vec3 V = normalize( vWPos - cameraPosition ), Q = reflect( V, ccVN ); Q = normalize( vec3( Q.x, max( Q.y, 0.012 ), Q.z ) );
+	vec3 b = ccUmfeld( Q, r, c * uVorQ.y ); if ( uVorP.z > 0.01 && r < 0.6 ) { vec4 s = ccBild( vWPos, Q, r * r ); b = mix( b, s.rgb, s.a ); } return mix( ccUmfeld( R, r, c ), b, ccNaB ); }
 `;
 export const GLSL_COMMON = /* glsl */`
 uniform float uTime, uNight, uWet, uRain, uLampGain, uLightning; uniform vec2 uWind;
@@ -142,36 +183,45 @@ vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMat
 ${h.vPos || ''}`)
       .replace('#include <worldpos_vertex>', (h.vm ? '#define CC_VM\n' : '') + '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = ccW;\n' + (h.vShadow || '') + '\n#ifdef CC_VM\nworldPosition.xyz += uSunDir * 1.15;\n#endif\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${PROBE}\n${DYN}\n${h.vm ? VM_SCHATTEN : ''}\n${h.fPars || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${h.wet === 'boden' ? PROBE.replace('#define CC_PROBE', '#define CC_PROBE\n#define CC_VOR') + DYN + VOR.replace('#define CC_VOR\n', '') : PROBE + '\n' + DYN}\n${h.vm ? VM_SCHATTEN : ''}\n${h.fPars || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat ccAO = 1.0; float ccWetK = 1.0;\n${h.fColor || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${h.fRough || ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal || ''}\nvec3 ccN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );${h.vm ? '\n#if NUM_DIR_LIGHTS > 0\nccLoc *= ccVmSchatten( vWPos, normalize( ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz ) );\n#endif' : ''}${h.wet ? WET : ''}`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 ccL = ccLamp( vWPos, ccN ) + ccDyn( vWPos, ccN ); totalEmissiveRadiance += diffuseColor.rgb * ccL * ( ( 1.0 - 0.7 * metalnessFactor ) * ${h.lampe || '1.0'} );\n${h.fEmis || ''}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 ccL = ccLamp( vWPos, ccN ) + ccDyn( vWPos, ccN ); totalEmissiveRadiance += diffuseColor.rgb * ccL * ( ( 1.0 - 0.7 * metalnessFactor ) * ${h.lampe || '1.0'} );\n${h.wet === 'boden' ? 'if ( ccNaB > 0.01 ) totalEmissiveRadiance += ccGlanz( vWPos, normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ), roughnessFactor ) * ccGl;\n' : ''}${h.fEmis || ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${h.fMat || ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nccAO = clamp( ccAO, 0.0, 1.5 ); reflectedLight.indirectDiffuse *= ccAO; reflectedLight.indirectSpecular *= ccAO;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= ccAO;\n#endif`)
       .replace('#include <opaque_fragment>', `${h.fEnd || ''}\noutgoingLight = max( outgoingLight, vec3( 0.0 ) ); if ( ! ( outgoingLight.x + outgoingLight.y + outgoingLight.z < 1e6 ) ) outgoingLight = max( totalEmissiveRadiance, vec3( 0.0 ) );\n#include <opaque_fragment>`)
-      .replace('#include <fog_fragment>', h.noFog ? '' : 'gl_FragColor.rgb = ccFog( gl_FragColor.rgb, vWPos );');
+      .replace('#include <fog_fragment>', (h.noFog ? '' : 'gl_FragColor.rgb = ccFog( gl_FragColor.rgb, vWPos );') + (h.wet === 'boden' ? '\nif ( ccBo > 0.5 ) gl_FragColor.a = 0.5;' : ''));
   };
-  mat.customProgramCacheKey = () => key + (h.wet ? 'w' : '') + (h.vm ? 'v' : '');
+  mat.customProgramCacheKey = () => key + (h.wet === 'boden' ? 'b' : h.wet ? 'w' : '') + (h.vm ? 'v' : '');
   return mat;
 }
-// Nässe: nach oben zeigende Flächen werden dunkler und glatter, mit Pfützen aus Rauschen
+// Nässe: nach oben zeigende Flächen werden dunkler und glatter. Ein Wasserfilm füllt die Poren, in Mulden stehen Pfützen, Tropfen werfen Ringe
 const WET = /* glsl */`
 if ( uWet > 0.001 ) {
-	float up = smoothstep( 0.35, 0.9, ccN.y ) * ccWetK;
-	float pn = texture2D( uNoise, vWPos.xz * 0.021 ).r * 0.65 + texture2D( uNoise, vWPos.xz * 0.11 ).g * 0.35;
-	float pud = smoothstep( 0.62 - 0.2 * uWet, 0.74 - 0.2 * uWet, pn ) * up * uWet;
+	float up = smoothstep( 0.35, 0.9, ccN.y ) * min( ccWetK, 1.0 );
+	#ifdef CC_VOR
+	vec3 ng = normalize( ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz ); if ( ng.y < 0.0 ) ng = - ng; ccBo = step( 0.8, ng.y ); vec2 wp = vWPos.xz; float pf = max( length( dFdx( wp ) ), length( dFdy( wp ) ) );
+	vec4 w1 = texture2D( uNoise, wp * 0.021 ), w2 = texture2D( uNoise, wp * 0.11 ), w3 = texture2D( uNoise, wp * 0.47 + 0.21 );
+	float fr = ccFrei( vWPos, 0.30 ), fk = smoothstep( 0.30, 0.72, fr + ( w3.b * 0.6 + w2.b * 0.4 - 0.5 ) * 0.9 * ( 1.0 - abs( fr * 2.0 - 1.0 ) ) ); diffuseColor.rgb *= 1.0 - 0.20 * uWet * smoothstep( 0.0, 0.5, fr ) * ( 1.0 - fk ); up *= fk; // Rand der trockenen Stelle: erst feucht, dann nass
+	float pn = w1.r * 0.60 + w2.g * 0.40 + ( ccWetK - 1.0 ) * 0.35, eben = smoothstep( 0.9945, 0.9990, ng.y ); // auf Gefälle läuft das Wasser ab
+	float pud = smoothstep( 0.655 - 0.20 * uWet, 0.765 - 0.20 * uWet, pn + ( w3.b - 0.5 ) * 0.035 ) * up * uWet * eben, film = up * uWet; pud *= pud * ( 3.0 - 2.0 * pud );
+	diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.62, 0.60, 0.585 ), vec3( 0.50, 0.485, 0.47 ), pud ), film );
+	float rw = mix( 0.13 + 0.26 * roughnessFactor, 0.045, pud ); roughnessFactor = mix( roughnessFactor, rw, uWet * mix( 0.25, 1.0, up ) );
+	vec2 wi = ( vec2( w2.b, w2.r ) - 0.5 ) * 0.030 + ( vec2( w3.g, w3.a ) - 0.5 ) * 0.022 * smoothstep( 0.4, 0.05, pf ); wi *= 1.0 - 0.75 * pud; // unebener Belag lässt Spiegelbilder wandern
+	#ifdef CC_RIPPLES
+	if ( uRain > 0.01 && pf < 0.02 && fk > 0.1 ) { float nah = smoothstep( 0.02, 0.004, pf ) * film; vec2 rs = vec2( 0.0 );
+		for ( int i = 0; i < 3; i ++ ) { float z = i == 0 ? 4.6 : i == 1 ? 3.1 : 6.7; vec2 rp = wp * z + float( i ) * 17.3, ri = floor( rp ); float h0 = hash2( ri + float( i ) * 3.1 ), rt = uTime * ( 1.5 + 0.5 * h0 ) + h0 * 7.0, rk = floor( rt ); rt = fract( rt ); vec2 hh = hash3( ri + rk * 1.37 ).xy; if ( hash2( ri + rk * 2.17 + 0.5 ) > 0.25 + uRain * 0.9 ) continue; vec2 ro = fract( rp ) - 0.5 - ( hh - 0.5 ) * 0.45; float rd = length( ro ), rr = 0.03 + rt * 0.27, rq = ( rd - rr ) / 0.042; rs += ro / max( rd, 1e-3 ) * ( rq * exp( - rq * rq ) ) * ( 1.0 - rt ) * ( 1.0 - rt ) * smoothstep( 0.0, 0.08, rt ); }
+		wi += rs * 0.26 * nah * mix( 0.12, 1.0, pud ); }
+	roughnessFactor = max( roughnessFactor, uRain * 0.24 * pud * smoothstep( 0.003, 0.02, pf ) ); // ferne Ringe verschmelzen zu einem unruhigen Spiegel
+	#endif
+	ccVN = normalize( ng + vec3( wi.x, 0.0, wi.y ) ); ccNaB = film; ccGl = film * mix( 0.42, 1.0, pud ); vec3 nf = normalize( mix( ccN, ccVN, film * mix( 0.62, 1.0, pud ) ) ); normal = normalize( ( viewMatrix * vec4( nf, 0.0 ) ).xyz );
+	#else
+	float pn = texture2D( uNoise, vWPos.xz * 0.021 ).r * 0.65 + texture2D( uNoise, vWPos.xz * 0.11 ).g * 0.35, pud = smoothstep( 0.62 - 0.2 * uWet, 0.74 - 0.2 * uWet, pn ) * up * uWet;
 	diffuseColor.rgb *= 1.0 - 0.42 * uWet * mix( 0.35, 1.0, up );
 	roughnessFactor = mix( roughnessFactor, mix( 0.36, 0.06, pud ), uWet * mix( 0.3, 1.0, up ) );
-	#ifdef CC_RIPPLES
-	if ( uRain > 0.01 && pud > 0.05 ) {
-		vec2 rp = vWPos.xz * 3.0, ri = floor( rp ), rf = fract( rp ) - 0.5; float rh = hash2( ri ); float rt = fract( uTime * 1.3 + rh );
-		vec2 ro = rf - ( vec2( hash2( ri + 7.1 ), hash2( ri + 3.7 ) ) - 0.5 ) * 0.5; float rd = length( ro );
-		float rw = sin( ( rd - rt * 0.45 ) * 45.0 ) * smoothstep( 0.1, 0.0, abs( rd - rt * 0.45 ) ) * ( 1.0 - rt );
-		normal = normalize( normal + ( viewMatrix * vec4( ro.x, 0.0, ro.y, 0.0 ) ).xyz * rw * 2.2 * uRain * pud );
-	}
-	#endif
 	normal = normalize( mix( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, pud * 0.85 ) );
+	#endif
 }`;
 
 export const std = (o = {}, h = {}) => patch(new THREE.MeshStandardMaterial(o), h);
