@@ -7,6 +7,7 @@ const ST = {
   feldjacke: { p: 'feldjacke', a: 'nylon', r: 0.74 }, lederjacke: { p: 'lederjacke', a: 'leder', r: 0.42 }, sakko: { p: 'sakko', a: 'wolle', r: 0.8 }, zweireiher: { p: 'zweireiher', a: 'wolle', r: 0.8 }, blazer: { p: 'blazer', a: 'wolle', r: 0.8 }, sportjacke: { p: 'sportjacke', a: 'nylon', r: 0.5 }, warnweste: { p: 'warnweste', a: 'nylon', r: 0.6 }, schutzweste: { p: 'schutzweste', a: 'nylon', r: 0.72 },
   jeans: { p: 'jeans', a: 'denim', r: 0.84, hose: 1 }, jeans_eng: { p: 'jeans_eng', a: 'denim', r: 0.82, hose: 1 }, chino: { p: 'chino', a: 'wolle', r: 0.82, hose: 1 }, anzughose: { p: 'anzughose', a: 'wolle', r: 0.8, hose: 1 }, jogger: { p: 'jogger', a: 'strick', r: 0.84, hose: 1 }, shorts: { p: 'shorts', a: 'wolle', r: 0.82, hose: 1 }, shorts_jeans: { p: 'shorts_jeans', a: 'denim', r: 0.84, hose: 1 }, leggings: { p: 'leggings', a: 'nylon', r: 0.55, hose: 1 }, rock: { p: 'rock', a: 'wolle', r: 0.78, hose: 1 }, latzhose: { p: 'latzhose', a: 'denim', r: 0.84 },
   kleid_midi: { p: 'kleid_midi', a: 'jersey', r: 0.62 }, kleid_stufen: { p: 'kleid_stufen', a: 'jersey', r: 0.72 }, kleid_glocke: { p: 'kleid_glocke', a: 'jersey', r: 0.66 },
+  badshirt: { p: 'tee', a: 'nylon', r: 0.5 }, badshirt_w: { p: 'tee_w', a: 'nylon', r: 0.48 }, badlang: { p: 'langarm', a: 'nylon', r: 0.48 }, badehose: { p: 'shorts', a: 'nylon', r: 0.56, hose: 1 }, badeleggings: { p: 'leggings', a: 'nylon', r: 0.46, hose: 1 },
   leder: { p: 'schuh_leder', a: 'schuh', r: 0.45, schuh: 1 }, wander: { p: 'schuh_wander', a: 'schuh', r: 0.62, schuh: 1 }, fein: { p: 'schuh_fein', a: 'schuh', r: 0.3, schuh: 1 }, schwarz: { p: 'schuh_schwarz', a: 'schuh', r: 0.42, schuh: 1 }, turn: { p: 'schuh_turn', a: 'schuh', r: 0.6, schuh: 1 }, flach: { p: 'schuh_flach', a: 'schuh', r: 0.42, schuh: 1 },
 };
 const ERSATZ = { pulli: 'langarm', hoodie: 'langarm', hemd_kurz: 'hemd', lederjacke: 'feldjacke', sportjacke: 'langarm', chino: 'jeans', jogger: 'jeans', shorts: 'shorts_jeans', schuh_turn: 'schuh_wander', warnweste: null, schutzweste: null };
@@ -29,6 +30,10 @@ const EN = {
   'o.polizei': c => [['hemd_kurz', 8, c.top, c.top], ['schutzweste', 11, c.top2, WEISS], ['anzughose', 9, c.pants], ['schwarz', 10, 0x111111, 0x111113]],
 };
 EN['o.polizistin'] = EN['o.polizei'];
+// Schwimmbad: Schwimmshirt und Badeshorts, barfuß; die Aufsicht in Gelb und Rot
+EN['o.bad_m'] = (c, r) => [[r() < 0.62 ? 'badshirt' : 'badlang', 8, c.top, c.top2], ['badehose', 9, c.pants, c.top2]];
+EN['o.bad_w'] = (c, r) => [[r() < 0.55 ? 'badshirt_w' : 'badlang', 8, c.top, c.top2], [r() < 0.72 ? 'badehose' : 'badeleggings', 9, c.pants, c.top2]];
+EN['o.aufsicht'] = c => [['tee', 8, 0xe3b516, 0xe3b516], ['badehose', 9, 0xa82218, 0xe3b516], ['turn', 10, 0xe9e6df, WEISS]];
 // Frisuren: Haarnetz, wie dicht die Kopfhaut mitgefärbt wird
 const FR = { 'h.kurz': ['kurz', 1], 'h.scheitel': ['scheitel', 1], 'h.stoppel': [null, 0.86], 'h.locken': ['locken', 1], 'h.lang': ['lang', 1], 'h.bob': ['bob', 1], 'h.zopf': ['zopf', 1], 'h.dutt': ['dutt', 1], 'h.kappe': ['rand', 0.95], 'h.muetze': ['rand', 0.95], 'h.helm': [null, 0.9], 'h.polizeikappe': ['rand', 0.95] };
 const lum = h => { const l = x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.3 * l(h >> 16 & 255) + 0.59 * l(h >> 8 & 255) + 0.11 * l(h & 255); };

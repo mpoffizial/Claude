@@ -75,7 +75,7 @@ const DEF = STOFF.map((n, i) => `#define S_${n.toUpperCase()} ${i}`).join('\n') 
 export function moebelMaterial(uO, glas) {
   const m = std(glas ? { roughness: 0.05, transparent: true, depthWrite: false, side: THREE.DoubleSide } : { roughness: 0.6 }, {
     key: 'moebel' + glas, wet: !glas, uniforms: { ...uFl, ...uAtlas, ...uBild, ...BAD.u, uO }, defines: glas ? { CC_GLAS: 1 } : {},
-    vPars: /* glsl */`attribute vec4 aMat; uniform int uO; uniform vec3 uSunDir; varying vec4 vLA; varying vec3 vLN; varying vec2 vG; flat varying vec4 vC1; flat varying vec4 vC2; flat varying vec4 vI; flat varying vec4 vQ;
+    vPos: BAD.vPos, vPars: BAD.vPars + /* glsl */`attribute vec4 aMat; uniform int uO; uniform vec3 uSunDir; varying vec4 vLA; varying vec3 vLN; varying vec2 vG; flat varying vec4 vC1; flat varying vec4 vC2; flat varying vec4 vI; flat varying vec4 vQ;
 ${TEX}
 vec4 moM( mat3 m ) { float t = m[ 0 ][ 0 ] + m[ 1 ][ 1 ] + m[ 2 ][ 2 ]; vec4 q; if ( t > 0.0 ) { float s = sqrt( t + 1.0 ) * 2.0; q = vec4( ( m[ 1 ][ 2 ] - m[ 2 ][ 1 ] ) / s, ( m[ 2 ][ 0 ] - m[ 0 ][ 2 ] ) / s, ( m[ 0 ][ 1 ] - m[ 1 ][ 0 ] ) / s, 0.25 * s ); } else if ( m[ 0 ][ 0 ] > m[ 1 ][ 1 ] && m[ 0 ][ 0 ] > m[ 2 ][ 2 ] ) { float s = sqrt( 1.0 + m[ 0 ][ 0 ] - m[ 1 ][ 1 ] - m[ 2 ][ 2 ] ) * 2.0; q = vec4( 0.25 * s, ( m[ 1 ][ 0 ] + m[ 0 ][ 1 ] ) / s, ( m[ 2 ][ 0 ] + m[ 0 ][ 2 ] ) / s, ( m[ 1 ][ 2 ] - m[ 2 ][ 1 ] ) / s ); } else if ( m[ 1 ][ 1 ] > m[ 2 ][ 2 ] ) { float s = sqrt( 1.0 + m[ 1 ][ 1 ] - m[ 0 ][ 0 ] - m[ 2 ][ 2 ] ) * 2.0; q = vec4( ( m[ 1 ][ 0 ] + m[ 0 ][ 1 ] ) / s, 0.25 * s, ( m[ 2 ][ 1 ] + m[ 1 ][ 2 ] ) / s, ( m[ 2 ][ 0 ] - m[ 0 ][ 2 ] ) / s ); } else { float s = sqrt( 1.0 + m[ 2 ][ 2 ] - m[ 0 ][ 0 ] - m[ 1 ][ 1 ] ) * 2.0; q = vec4( ( m[ 2 ][ 0 ] + m[ 0 ][ 2 ] ) / s, ( m[ 2 ][ 1 ] + m[ 1 ][ 2 ] ) / s, 0.25 * s, ( m[ 0 ][ 1 ] - m[ 1 ][ 0 ] ) / s ); } return normalize( q ); }
 vec3 moC( float f ) { vec3 c = vec3( floor( f / 65536.0 ), floor( mod( f, 65536.0 ) / 256.0 ), mod( f, 256.0 ) ) / 255.0; return pow( c, vec3( 2.2 ) ); }`,
@@ -192,7 +192,7 @@ bc *= mix( 1.0, 0.72, eck * 0.7 );`,
 #if NUM_DIR_LIGHTS > 0
 if ( pTr > 0.0 ) { float tn = max( - dot( normal, directionalLights[ 0 ].direction ), 0.0 ); outgoingLight += diffuseColor.rgb * directionalLights[ 0 ].color * tn * pTr * ccSh * RECIPROCAL_PI; }
 #endif
-outgoingLight = ccBad( outgoingLight, diffuseColor.rgb, vWPos );
+outgoingLight += reflectedLight.directDiffuse * ( ccNetz( vWPos ) - 1.0 ); outgoingLight = ccBad( outgoingLight, diffuseColor.rgb, vWPos );
 #ifdef CC_A2C
 diffuseColor.a = pAl;
 #endif`,

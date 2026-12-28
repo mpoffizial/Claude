@@ -109,7 +109,7 @@ vec3 ccDyn( vec3 wp, vec3 wn ) {
 	return s;
 }`;
 let uid = 0;
-// Hängt gemeinsame und eigene Shader-Bausteine an ein Material. h: {uniforms, vPars, vNormal, vMain, vWorld, fPars, fColor, fRough, fNormal, fEmis, fMat, fEnd, wet, defines}
+// Hängt gemeinsame und eigene Shader-Bausteine an ein Material. h: {uniforms, vPars, vNormal, vMain, vWorld, vPos (nach gl_Position), fPars, fColor, fRough, fNormal, fEmis, fMat, fEnd, wet, defines}
 // Schatten von Waffe, Händen und Ärmeln aufeinander: 9 weiche Abgriffe der eigenen Karte
 const VM_SCHATTEN = /* glsl */`
 uniform highp sampler2DShadow uVmS; uniform mat4 uVmM; uniform float uVmK;
@@ -138,7 +138,8 @@ ccW = instanceMatrix * ccW;
 #endif
 ccW = modelMatrix * ccW;
 ${h.vWorld || ''}
-vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMatrix * mvPosition;`)
+vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMatrix * mvPosition;
+${h.vPos || ''}`)
       .replace('#include <worldpos_vertex>', (h.vm ? '#define CC_VM\n' : '') + '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = ccW;\n' + (h.vShadow || '') + '\n#ifdef CC_VM\nworldPosition.xyz += uSunDir * 1.15;\n#endif\n#endif');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${PROBE}\n${DYN}\n${h.vm ? VM_SCHATTEN : ''}\n${h.fPars || ''}`)

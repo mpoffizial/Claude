@@ -13,7 +13,7 @@ export function menschMaterial(look, vm = false) {
   farben(m, look); void B; void nichts;
   return patch(m, {
     vm, key: 'mensch', uniforms: Object.assign(u, BAD.u),
-    vPars: `attribute vec4 aMat; flat varying int vS; flat varying float vLy; varying vec4 vMx; varying vec2 vMu; varying vec3 vBP; varying vec3 vBN;`,
+    vPos: BAD.vPos, vPars: BAD.vPars + `attribute vec4 aMat; flat varying int vS; flat varying float vLy; varying vec4 vMx; varying vec2 vMu; varying vec3 vBP; varying vec3 vBN;`,
     vMain: 'vS = int( aMat.x + 0.5 ); vLy = aMat.z; vMx = vec4( aMat.y / 255.0, aMat.w / 255.0, 0.0, 0.0 ); vMu = uv; vBP = position; vBN = normal;',
     vShadow: 'worldPosition.xyz += inverseTransformDirection( transformedNormal, viewMatrix ) * 0.012;',
     fPars: /* glsl */`precision highp sampler2DArray; ${BAD.pars}
@@ -45,7 +45,7 @@ else if ( mAuge ) {
 }
 else if ( vS == 3 ) { vec4 t = texture2D( uMb, vMu ); mA = t.a * ( vMu.y > 0.33 ? uHx.w : 1.0 ); mCol = vMu.y > 0.33 ? uC1[ 3 ].rgb * ( 0.5 + 0.9 * t.r ) : vec3( 0.012, 0.009, 0.008 ); mRough = 0.65; }
 else if ( vS == 4 ) { float w = vMx.y; mCol = w > 0.85 ? vec3( 0.33, 0.075, 0.065 ) : w > 0.4 ? vec3( 0.42, 0.12, 0.11 ) : vec3( 0.74, 0.67, 0.56 ); mRough = w > 0.4 ? 0.3 : 0.18; mSss = 0.5; ccAO = 0.35 * smoothstep( uHx.z - 0.13, uHx.z - 0.02, vBP.z * 0.0 + uHx.z - 0.06 ) + 0.1; mCol *= smoothstep( 0.05, 0.115, vBP.z ); }
-else if ( mHaar ) { vec4 t = texture2D( uMa, vMu ); mA = t.a; if ( vS == 5 ) mA *= smoothstep( 0.0, 0.06, 1.0 - vMu.y - 0.085 * t.b ); float v = t.r, tief = t.g; mCol = uC1[ vS ].rgb * ( 0.42 + 1.05 * v ) * mix( 0.45, 1.0, tief ) * ( 0.8 + 0.4 * vMx.y ); mCol = mix( mCol, uC2[ vS ].rgb * ( 0.5 + v ), uC2[ vS ].a * smoothstep( 0.35, 0.95, t.b ) ); mCol *= mix( 0.35, 1.0, vMx.x ); mRough = 0.7; ccAO *= mix( 0.4, 1.0, tief ); }
+else if ( mHaar ) { vec4 t = texture2D( uMa, vMu ); mA = t.a; if ( vS == 5 ) mA *= smoothstep( 0.0, 0.06, 1.0 - vMu.y - 0.085 * t.b ); float v = t.r, tief = t.g; mCol = uC1[ vS ].rgb * ( 0.42 + 1.05 * v ) * mix( 0.45, 1.0, tief ) * ( 0.8 + 0.4 * vMx.y ); mCol = mix( mCol, uC2[ vS ].rgb * ( 0.5 + v ), uC2[ vS ].a * smoothstep( 0.35, 0.95, t.b ) ); mCol *= mix( 0.35, 1.0, vMx.x ); mCol *= mix( 1.0, 0.5, uNass ); mRough = mix( 0.7, 0.3, uNass ); ccAO *= mix( 0.4, 1.0, tief ); }
 else if ( vS == 12 ) { mCol = vMx.y > 0.5 ? uC2[ 12 ].rgb : uC1[ 12 ].rgb; mRough = vMx.y > 0.5 ? 0.06 : uC1[ 12 ].a; }
 else {
 	vec4 c1 = uC1[ vS ], c2 = uC2[ vS ], c3 = uC3[ vS ]; vec4 t = vec4( 0.72, 0.72, 0.72, 0.75 ); if ( vLy < 254.0 ) t = texture( uMf, vec3( vMu, vLy ) ); float lu = mLu( t.rgb ); int art = int( c3.x + 0.5 );
@@ -54,19 +54,19 @@ else {
 	int mu = int( c2.a + 0.5 ); if ( mu == 1 ) { float s = sin( vBP.y * 210.0 ); mCol = mix( mCol, c2.rgb * lu / max( c3.y, 0.02 ), smoothstep( -0.15, 0.15, s ) ); } else if ( mu == 2 ) { float s = smoothstep( 0.2, 0.32, abs( fract( vBP.y * 9.0 ) - 0.5 ) ), q = smoothstep( 0.2, 0.32, abs( fract( atan( vBP.x, vBP.z + 0.02 ) * 3.6 ) - 0.5 ) ); mCol = mix( mCol, c2.rgb * lu / max( c3.y, 0.02 ), ( s + q ) * 0.42 ); }
 	float ao; if ( vLy < 254.0 || c3.w >= 0.0 ) { vec3 nt = texture( uMn, vec3( vMu, c3.w ) ).rgb; mNo = -( nt.xy * 2.0 - 1.0 ) * vec2( 1.0 ); ao = nt.b; } else ao = 1.0; ccAO = mix( 0.2, 1.0, clamp( vMx.x * ao, 0.0, 1.0 ) ); mCol *= mix( 0.5, 1.0, smoothstep( 0.0, 0.7, ao ) );
 	if ( art <= 3 ) { float w = art == 1 ? 3600.0 : art == 3 ? 2200.0 : 5200.0, ph = ( vBP.y + ( vBP.x + vBP.z ) * 0.8 ) * w, tk = smoothstep( 1.6, 0.5, fwidth( ph ) ), tw = 0.5 + 0.5 * sin( ph ); mCol *= 1.0 + ( n3.b - 0.5 ) * 0.2 + ( tw - 0.5 ) * 0.2 * tk * ( art == 1 ? 1.0 : 0.0 ); mSh = art == 3 ? 0.9 : art == 2 ? 0.55 : 0.4; mNo += ( n3.xy - 0.5 ) * 0.22 * fein; } else if ( art == 4 ) { mNo += ( n3.xy - 0.5 ) * 0.5 * smoothstep( 6.0, 1.5, mD ); mRough += ( n3.b - 0.5 ) * 0.3; mCol *= 0.85 + 0.3 * n3.b; } else if ( art == 5 ) { mNo += ( n3.xy - 0.5 ) * 0.12; mRough += ( n3.r - 0.5 ) * 0.1; }
-	mCol *= mix( 1.0, 0.72, uWet * 0.7 ); mRough = mix( mRough, 0.42, uWet * 0.5 );
+	float na = uNass * mix( 1.0, 0.86 + 0.28 * n3.r, 0.8 ); mCol *= mix( 1.0, art == 4 ? 0.9 : 0.58, clamp( na, 0.0, 1.0 ) ); mRough = mix( mRough, 0.47 + ( n3.b - 0.5 ) * 0.26, clamp( na, 0.0, 1.0 ) * 0.85 ); mSh *= 1.0 - uNass;
 }
 if ( vS == 3 ) { mA = smoothstep( 0.12, 0.8, mA ); if ( mA < 0.02 ) discard; } else if ( mHaar ) { float kn = clamp( mD * 0.05, 0.0, 0.35 ); mA = clamp( ( mA - 0.34 + kn ) / max( fwidth( mA ) * 1.2, 0.18 ) + 0.5 - kn, 0.0, 1.0 ); if ( mA < 0.02 ) discard; } else mA = 1.0;
 diffuseColor = vec4( max( mCol, vec3( 0.0 ) ), mA );`,
     fRough: 'roughnessFactor = clamp( mRough, 0.05, 1.0 ); metalnessFactor = vS == 12 && vMx.y < 0.5 ? uC2[ 12 ].a : 0.0;',
     fNormal: /* glsl */`{ vec3 nn = normalize( mT * vec3( mNo, 1.0 ) ); if ( mHaut || mStoff ) normal = nn; else normal = normalize( vNormal ); }`,
-    fMat: /* glsl */`material.sheenColor = mHaut ? vec3( 0.03, 0.018, 0.014 ) * ( 1.0 - uNass ) : mStoff ? ( vec3( 0.05 ) + mCol * 0.45 ) * mSh : vec3( 0.0 ); material.sheenRoughness = 0.45; if ( mAuge ) material.specularF90 = 1.0; if ( mHaut || vS == 4 ) { float so = smoothstep( 0.12, 0.62, ccAO ); material.specularColor *= so; material.specularF90 *= so; } if ( mHaar || vS == 3 ) { material.specularColor = vec3( 0.012 ); material.specularF90 = 0.12; }`,
+    fMat: /* glsl */`material.sheenColor = mHaut ? vec3( 0.03, 0.018, 0.014 ) * ( 1.0 - uNass ) : mStoff ? ( vec3( 0.05 ) + mCol * 0.45 ) * mSh : vec3( 0.0 ); material.sheenRoughness = 0.45; if ( mAuge ) material.specularF90 = 1.0; if ( mHaut || vS == 4 ) { float so = smoothstep( 0.12, 0.62, ccAO ); material.specularColor *= so; material.specularF90 *= so; } if ( mHaar || vS == 3 ) { material.specularColor = vec3( mix( 0.012, 0.03, uNass ) ); material.specularF90 = mix( 0.12, 0.4, uNass ); }`,
     fEnd: /* glsl */`
 #if NUM_DIR_LIGHTS > 0
 { vec3 Ld = directLight.direction; float nl = dot( geometryNormal, Ld ); if ( mSss > 0.0 ) { vec3 w = vec3( 0.46, 0.2, 0.12 ) * mSss; vec3 wr = clamp( ( vec3( nl ) + w ) / ( ( 1.0 + w ) * ( 1.0 + w ) ), 0.0, 1.0 ) - vec3( max( nl, 0.0 ) ); outgoingLight += max( wr, vec3( -0.25 ) ) * directLight.color * diffuseColor.rgb * RECIPROCAL_PI * vec3( 1.0, 0.82, 0.74 ); if ( mThin > 0.05 ) outgoingLight += vec3( 0.95, 0.22, 0.1 ) * mThin * mThin * directLight.color * RECIPROCAL_PI * diffuseColor.rgb * pow( clamp( dot( -Ld, geometryViewDir ) * 0.5 + 0.5, 0.0, 1.0 ), 2.0 ) * smoothstep( 0.35, -0.6, nl ) * 1.1; }
 if ( mHaar ) { vec3 T = normalize( mT[ 1 ] + normal * ( texture2D( uMa, vMu ).r - 0.5 ) * 0.35 ), Hh = normalize( Ld + geometryViewDir ); float th1 = dot( normalize( T + normal * 0.14 ), Hh ), th2 = dot( normalize( T - normal * 0.12 ), Hh ), s1 = pow( sqrt( max( 0.0, 1.0 - th1 * th1 ) ), 140.0 ), s2 = pow( sqrt( max( 0.0, 1.0 - th2 * th2 ) ), 36.0 ), wn = smoothstep( -0.25, 0.7, nl ); outgoingLight += directLight.color * wn * ( ( vec3( 0.006 ) + sqrt( diffuseColor.rgb ) * 0.03 ) * s1 + diffuseColor.rgb * 0.45 * s2 + sqrt( diffuseColor.rgb ) * 0.018 * s2 ) * ccAO; outgoingLight += diffuseColor.rgb * directLight.color * RECIPROCAL_PI * pow( clamp( dot( -Ld, geometryViewDir ), 0.0, 1.0 ), 5.0 ) * 1.4 * smoothstep( 0.4, -0.5, nl ); } }
 #endif
-outgoingLight = ccBad( outgoingLight, diffuseColor.rgb, vWPos );`,
+outgoingLight += reflectedLight.directDiffuse * ( ccNetz( vWPos ) - 1.0 ); outgoingLight = ccBad( outgoingLight, diffuseColor.rgb, vWPos );`,
   });
 }
 // Hautbilder so tönen, dass die Gesichtsfarbe der gewünschten Farbe entspricht

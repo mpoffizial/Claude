@@ -7,7 +7,7 @@ import { WEAPONS } from '../game/arms.js';
 import { VOLC, BAY, CITY_R, ALAND, POI, coastD, polar } from '../world/layout.js';
 import { clamp, damp, lerp, sstep, hyp, hyp3, rnd, pick } from './math.js';
 // Lautstärke und Bezugsweite (m) je Ereignis
-const AT = { tuer: [0.5, 7], glas: [0.7, 14], blech: [0.45, 12], einschlag: [0.4, 10], treffer: [0.6, 9], schlag: [0.75, 9], schnitt: [0.6, 8], schwung: [0.3, 5], koerper: [0.6, 9], platsch: [0.8, 14], wasser: [0.5, 8], schwimm: [0.3, 5], reifen: [0.7, 14], schirm: [0.6, 10], zisch: [0.5, 10], brand: [0.9, 22], blend: [1, 40], strom: [0.5, 9], sprung: [0.28, 5], klick: [0.3, 4], aua: [0.55, 8], schrei: [0.5, 16] };
+const AT = { tuer: [0.5, 7], glas: [0.7, 14], blech: [0.45, 12], einschlag: [0.4, 10], treffer: [0.6, 9], schlag: [0.75, 9], schnitt: [0.6, 8], schwung: [0.3, 5], koerper: [0.6, 9], platsch: [0.8, 14], pfeife: [0.6, 16], wasser: [0.5, 8], schwimm: [0.3, 5], reifen: [0.7, 14], schirm: [0.6, 10], zisch: [0.5, 10], brand: [0.9, 22], blend: [1, 40], strom: [0.5, 9], sprung: [0.28, 5], klick: [0.3, 4], aua: [0.55, 8], schrei: [0.5, 16] };
 const UIG = { tick: 0.4, klick: 0.6, hit: 0.7, kill: 0.9, leer: 0.6, waffe: 0.5, getroffen: 1.1, hinweis: 0.6, essen: 0.8, zu: 0.6, auf: 0.6 };
 const RED = { r4: 6600, v6: 7000, v8: 6900, v10: 9000, die: 2900, bike: 12800 }, HUPE = { kontor: 0, brisa: 3, falke: 1, obsidian: 1, serra: 0, lastro: 2, bote: 0, fuchs: 1, komet: 3, bus: 2, koloss: 4, libelle: 3, moewe: 2 };
 const GEAR = [0, 4.2, 8.6, 14, 21, 30, 48];
