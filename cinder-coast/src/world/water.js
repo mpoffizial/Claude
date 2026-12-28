@@ -1,4 +1,5 @@
 // Meer: Wellen, Tiefenfarbe, Schaum, Himmelsspiegelung und (ab "hoch") echte Spiegelung der Stadt
+import { lochAt } from './becken.js';
 import * as THREE from 'three';
 import { U, GLSL_COMMON, DYN } from '../render/mat.js';
 import { WOLKE_GLSL } from './wolken.js';
@@ -14,6 +15,8 @@ const WV = [[0.18, -0.98, 61, 0.27], [0.42, -0.91, 44, 0.24], [-0.3, -0.95, 33, 
 export const sea = { rough: 1 };
 export function waveAmp(x, z) { const [r, t] = polar(x, z); return r < BAY ? 0.42 : Math.abs(t) > ALAND && r < 900 ? 0.42 + 0.58 * sstep(BAY, 900, r) : 1; }
 export function waterH(x, z, time) { let y = 0; const h = terrainH(x, z), a = waveAmp(x, z) * sea.rough * sstep(0.2, 5, -h); for (const w of WV) y += w[3] * Math.sin(w[0] * x + w[1] * z - w[2] * time); y *= a; if (h > -4.2 && h < 0.4) y += brandH(x, z, time, h, Math.hypot(terrainH(x + 3, z) - terrainH(x - 3, z), terrainH(x, z + 3) - terrainH(x, z - 3)) / 6, waveAmp(x, z) * sea.rough); return y; }
+// Wasserspiegel an einer Stelle: Schwimmbecken und Brunnen vor dem Meer; -1e9 = trocken
+export function wasserY(x, z, time) { const q = lochAt(x, z); return q && q.w > -1e8 ? q.w : terrainH(x, z) < -0.9 ? waterH(x, z, time) : -1e9; }
 export class Water {
   constructor(scene, terrain, sky, eng) {
     const R = 104, S = 168, P = [], I = []; for (let i = 0; i <= R; i++) { const r = i === 0 ? 0 : 1.6 * i + Math.pow(i / R, 5.2) * 7600; for (let j = 0; j < S; j++) { const a = j / S * Math.PI * 2 + (i % 2) * Math.PI / S; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); } }

@@ -1,4 +1,6 @@
 // Effekte: Partikel, Spuren, Einschläge, Bremsspuren, Regen, Hülsen, umgefahrene Gegenstände, bewegliches Licht
+import { lochAt } from '../world/becken.js';
+import { ring } from '../world/schwimmbad.js';
 import * as THREE from 'three';
 import { U, GLSL_COMMON, std } from '../render/mat.js';
 import { geo } from '../core/assets.js';
@@ -50,7 +52,7 @@ export class FX {
   muzzle(x, y, z, dx, dy, dz, k = 1, own = 0) { if (!own) this.add(8, x + dx * 0.06, y + dy * 0.06, z + dz * 0.06, 0, 0, 0, { l: 0.045, s: rnd(0.32, 0.46) * k, c: [9, 5.2, 1.9] }); this.light(x + dx * 0.3, y, z + dz * 0.3, 9 * k, [5, 3.1, 1.2], 0.055); if (Math.random() < 0.7) this.add(0, x + dx * 0.15, y + dy * 0.15, z + dz * 0.15, dx * 1.5, 0.5, dz * 1.5, { l: rnd(0.3, 0.7), s: 0.06, s1: 0.45 * k, d: 3, c: [0.6, 0.6, 0.6], a: 0.22 }); }
   tracer(x, y, z, tx, ty, tz, c) { const dx = tx - x, dy = ty - y, dz = tz - z, l = Math.hypot(dx, dy, dz); if (l < 3) return; const sp = 330, L = Math.min(9, l * 0.4); this.add(9, x + dx / l * L * 0.5, y + dy / l * L * 0.5, z + dz / l * L * 0.5, dx / l * sp, dy / l * sp, dz / l * sp, { l: Math.max(0.012, (l - L) / sp), s: 0.022, k: 0, c: c || [7, 5, 2.2], a: 0.9, w: 0 }).L = L; }
   casing(x, y, z, vx, vy, vz, k = 1) { if (this.cs.length > 46) this.cs.shift(); this.cs.push({ x, y, z, vx, vy, vz, a: rnd(0, 6), b: rnd(0, 6), w: rnd(-25, 25), t: 0, k }); }
-  splash(x, y, z, k) { this.G.world.water?.spuren?.tropfen(x, z, 0.35 + 0.55 * k, -0.22 * Math.min(k, 1.6), 0.55 * Math.min(k, 1.5)); const n = Math.round(6 + 16 * k); for (let i = 0; i < n; i++) { const a = rnd(0, TAU), s = rnd(0.4, 1.8) * k; this.add(4, x + Math.sin(a) * 0.2 * k, y + 0.05, z + Math.cos(a) * 0.2 * k, Math.sin(a) * s, rnd(1.6, 5) * Math.sqrt(k), Math.cos(a) * s, { l: rnd(0.5, 1.1), s: rnd(0.02, 0.05) * (0.6 + k), g: 10, c: [0.75, 0.88, 0.9], a: 0.7, k: 0.02 }); } this.add(0, x, y + 0.2, z, 0, 1.6 * k, 0, { l: 0.7, s: 0.4 * k, s1: 2.4 * k, c: [0.8, 0.9, 0.92], a: 0.4, d: 2 }); }
+  splash(x, y, z, k) { if (lochAt(x, z)?.w > -1e8) ring(x, z, 0.3 + 0.5 * k); this.G.world.water?.spuren?.tropfen(x, z, 0.35 + 0.55 * k, -0.22 * Math.min(k, 1.6), 0.55 * Math.min(k, 1.5)); const n = Math.round(6 + 16 * k); for (let i = 0; i < n; i++) { const a = rnd(0, TAU), s = rnd(0.4, 1.8) * k; this.add(4, x + Math.sin(a) * 0.2 * k, y + 0.05, z + Math.cos(a) * 0.2 * k, Math.sin(a) * s, rnd(1.6, 5) * Math.sqrt(k), Math.cos(a) * s, { l: rnd(0.5, 1.1), s: rnd(0.02, 0.05) * (0.6 + k), g: 10, c: [0.75, 0.88, 0.9], a: 0.7, k: 0.02 }); } this.add(0, x, y + 0.2, z, 0, 1.6 * k, 0, { l: 0.7, s: 0.4 * k, s1: 2.4 * k, c: [0.8, 0.9, 0.92], a: 0.4, d: 2 }); }
   // Boot: feine Tropfen und Dunst am Spritzwasser; Wellen und Schaum rechnet world/spuren.js
   wake(v, dt) {
     const sp = Math.abs(v.speed); if (sp < 3 || !v.rb.on) return; const g = sstep(4.5, 13, sp), R = v.rb; v.wk = (v.wk || 0) + dt * lerp(8, 95, g);

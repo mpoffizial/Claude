@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { std, U } from './mat.js';
 import { FL_GLSL, uFl } from './flaechen.js';
+import { BAD } from '../world/schwimmbad.js';
 import { uAtlas } from './parts.js';
 import { uBild } from './moebelbild.js';
 import { dec, has, M } from '../core/assets.js';
 // gleiche Reihenfolge wie tools/moebel/stoff.py NAMEN
 export const STOFF = 'lack lack2 guss zink edel alu holz holzlack beton stein gummi kunst kunst2 schwarz glas milch led chrom schild plakat stoff geflecht seil erde schirm rot gelb gruen reflex karton obst papier dose weiss eis kreide basalt lochblech tafel flasche solar schild2 plakat2 well inselblau plan aufschrift ton haust putz gitter wtuch streif lamelle mauer glasm scheibe pv uhr messing mosaik blaulicht anzeige fels'.split(' ');
-export const ARTEN = 'bank bank2 lampeA lampeW lampeP lampeD lampeB lampeC eimer eimer2 hydrant brief zeitung kuebelG kuebelK parkuhr kasten roller fahrrad buegel halt strschild wegweiser plakat ampelA ampelW poller ring tisch stuhl sessel schirm strandschirm liege handtuch brett kiosk stand container muell palette paletten turm leitplanke leitpfosten strommast baumscheibe korb aufsteller fahne trog topf fensterA fensterB ladenO ladenH ladenZ tuerA tuerB balkA balkB bkasten traufe first ecke gesimsA gesimsB gurtA rohrA klima markA markB markC schildA schildB schildN tafelL schwan leuchteA balkH balkE trennA trennB balkR balkS balkG balkP tuchA waesche feuerA feuerB gaube schornA schornB antenne schuessel tank dachK kanal lueftA lueftB oberl solarR solarT vordA vordB vordL tuerG tuerS simsF attika stufe holm stabE saeuleT portikusT treppeT portalT turmT mauerV pfeilerV pfeilerW torV dachV saeuleV glasV tuerV lichtV beckenV pergolaV loungeV vordK tuerK laterneB zapf inselZ dachZ preisZ brunnenP brunnenK pavillonP'.split(' ');
+export const ARTEN = 'bank bank2 lampeA lampeW lampeP lampeD lampeB lampeC eimer eimer2 hydrant brief zeitung kuebelG kuebelK parkuhr kasten roller fahrrad buegel halt strschild wegweiser plakat ampelA ampelW poller ring tisch stuhl sessel schirm strandschirm liege handtuch brett kiosk stand container muell palette paletten turm leitplanke leitpfosten strommast baumscheibe korb aufsteller fahne trog topf fensterA fensterB ladenO ladenH ladenZ tuerA tuerB balkA balkB bkasten traufe first ecke gesimsA gesimsB gurtA rohrA klima markA markB markC schildA schildB schildN tafelL schwan leuchteA balkH balkE trennA trennB balkR balkS balkG balkP tuchA waesche feuerA feuerB gaube schornA schornB antenne schuessel tank dachK kanal lueftA lueftB oberl solarR solarT vordA vordB vordL tuerG tuerS simsF attika stufe holm stabE saeuleT portikusT treppeT portalT turmT mauerV pfeilerV pfeilerW torV dachV saeuleV glasV tuerV lichtV beckenV pergolaV loungeV vordK tuerK laterneB zapf inselZ dachZ preisZ brunnenP brunnenK pavillonP rinneB startB leineB leiterB stuhlB duscheB kabineB portalB zaunS rutscheB rutschT pilzB'.split(' ');
 // Sichtweite in Metern (sonst aus der Größe)
 const WEIT = { attika: 170, lampeA: 420, lampeW: 420, lampeP: 420, lampeD: 480, lampeB: 260, lampeC: 340, container: 1100, strommast: 700, fahne: 500, kiosk: 420, halt: 340, turm: 600, leitplanke: 420, ampelA: 260, ampelW: 420, plakat: 320, wegweiser: 320, strandschirm: 380, schirm: 240, baumscheibe: 60, handtuch: 160, korb: 260, stand: 260 };
 // Leuchten: Lichtfarbe je Nummer und Orte der Lichthöfe [x, y, z, Größe, Bündelung nach unten]
@@ -73,7 +74,7 @@ function moebelTiefe(uO) { const m = new THREE.MeshDepthMaterial(); m.onBeforeCo
 const DEF = STOFF.map((n, i) => `#define S_${n.toUpperCase()} ${i}`).join('\n') + '\n';
 export function moebelMaterial(uO, glas) {
   const m = std(glas ? { roughness: 0.05, transparent: true, depthWrite: false, side: THREE.DoubleSide } : { roughness: 0.6 }, {
-    key: 'moebel' + glas, wet: !glas, uniforms: { ...uFl, ...uAtlas, ...uBild, uO }, defines: glas ? { CC_GLAS: 1 } : {},
+    key: 'moebel' + glas, wet: !glas, uniforms: { ...uFl, ...uAtlas, ...uBild, ...BAD.u, uO }, defines: glas ? { CC_GLAS: 1 } : {},
     vPars: /* glsl */`attribute vec4 aMat; uniform int uO; uniform vec3 uSunDir; varying vec4 vLA; varying vec3 vLN; varying vec2 vG; flat varying vec4 vC1; flat varying vec4 vC2; flat varying vec4 vI; flat varying vec4 vQ;
 ${TEX}
 vec4 moM( mat3 m ) { float t = m[ 0 ][ 0 ] + m[ 1 ][ 1 ] + m[ 2 ][ 2 ]; vec4 q; if ( t > 0.0 ) { float s = sqrt( t + 1.0 ) * 2.0; q = vec4( ( m[ 1 ][ 2 ] - m[ 2 ][ 1 ] ) / s, ( m[ 2 ][ 0 ] - m[ 0 ][ 2 ] ) / s, ( m[ 0 ][ 1 ] - m[ 1 ][ 0 ] ) / s, 0.25 * s ); } else if ( m[ 0 ][ 0 ] > m[ 1 ][ 1 ] && m[ 0 ][ 0 ] > m[ 2 ][ 2 ] ) { float s = sqrt( 1.0 + m[ 0 ][ 0 ] - m[ 1 ][ 1 ] - m[ 2 ][ 2 ] ) * 2.0; q = vec4( 0.25 * s, ( m[ 1 ][ 0 ] + m[ 0 ][ 1 ] ) / s, ( m[ 2 ][ 0 ] + m[ 0 ][ 2 ] ) / s, ( m[ 1 ][ 2 ] - m[ 2 ][ 1 ] ) / s ); } else if ( m[ 1 ][ 1 ] > m[ 2 ][ 2 ] ) { float s = sqrt( 1.0 + m[ 1 ][ 1 ] - m[ 0 ][ 0 ] - m[ 2 ][ 2 ] ) * 2.0; q = vec4( ( m[ 1 ][ 0 ] + m[ 0 ][ 1 ] ) / s, 0.25 * s, ( m[ 2 ][ 1 ] + m[ 1 ][ 2 ] ) / s, ( m[ 2 ][ 0 ] - m[ 0 ][ 2 ] ) / s ); } else { float s = sqrt( 1.0 + m[ 2 ][ 2 ] - m[ 0 ][ 0 ] - m[ 1 ][ 1 ] ) * 2.0; q = vec4( ( m[ 2 ][ 0 ] + m[ 0 ][ 2 ] ) / s, ( m[ 2 ][ 1 ] + m[ 1 ][ 2 ] ) / s, 0.25 * s, ( m[ 0 ][ 1 ] - m[ 1 ][ 0 ] ) / s ); } return normalize( q ); }
@@ -81,7 +82,7 @@ vec3 moC( float f ) { vec3 c = vec3( floor( f / 65536.0 ), floor( mod( f, 65536.
     vMain: /* glsl */`{ int bi = uO + int( getIndirectIndex( gl_DrawID ) + 0.5 ) * ${E}; vec4 d0 = moT( bi ), d1 = moT( bi + 1 ); vQ = moT( bi + 2 ); if ( abs( modelMatrix[ 0 ][ 0 ] - 1.0 ) + abs( modelMatrix[ 1 ][ 1 ] - 1.0 ) > 1e-4 ) { vec4 a = moM( mat3( modelMatrix ) ), b = vQ; vQ = vec4( a.w * b.xyz + b.w * a.xyz + cross( a.xyz, b.xyz ), a.w * b.w - dot( a.xyz, b.xyz ) ); } vC1 = vec4( moC( d0.x ), aMat.x ); vC2 = vec4( moC( d0.y ), d1.z ); vI = vec4( d0.zw, d1.xy ); ${DEHN} vLA = vec4( transformed, aMat.y / 255.0 ); if ( int( aMat.x + 0.5 ) == ${STOFF.indexOf('streif')} ) vLA.x = position.x; vLN = normalize( normal / moF ); vG = aMat.zw / 255.0;
 	int mi = int( aMat.x + 0.5 ); if ( mi == ${STOFF.indexOf('stoff')} ) { float w = sin( uTime * 2.3 + position.x * 3.1 + position.z * 2.3 + d1.x * 40.0 ) * sin( uTime * 1.3 + position.y * 5.0 + d1.x * 11.0 ); transformed += normal * w * 0.006 * min( length( uWind ), 2.5 ) * ( vG.y > 0.25 ? 1.0 : - 1.0 ); } else if ( mi == ${STOFF.indexOf('wtuch')} || mi == ${STOFF.indexOf('streif')} ) { float g = vG.x * vG.x, t = uTime * 2.1 + d1.x * 40.0 + transformed.x * 1.7; transformed.z += g * ( sin( t ) * 0.5 + sin( t * 1.73 + transformed.y * 3.0 ) * 0.35 + 0.25 ) * 0.055 * min( length( uWind ), 3.0 ); } }`,
     vShadow: `if ( ( int( aMat.x + 0.5 ) == ${STOFF.indexOf('stoff')} || int( aMat.x + 0.5 ) == ${STOFF.indexOf('streif')} ) && vG.y < 0.25 ) worldPosition.xyz += uSunDir * 0.14;`,
-    fPars: DEF + FL_GLSL + /* glsl */`varying vec4 vLA; varying vec3 vLN; varying vec2 vG; flat varying vec4 vC1; flat varying vec4 vC2; flat varying vec4 vI; flat varying vec4 vQ; uniform sampler2D tSign, tPost, tMb; uniform float uUhr;
+    fPars: DEF + FL_GLSL + BAD.pars + /* glsl */`varying vec4 vLA; varying vec3 vLN; varying vec2 vG; flat varying vec4 vC1; flat varying vec4 vC2; flat varying vec4 vI; flat varying vec4 vQ; uniform sampler2D tSign, tPost, tMb; uniform float uUhr;
 vec3 pN, pTA, pTB, pEm = vec3( 0.0 ); float pR = 0.5, pMe = 0.0, pTr = 0.0, pF0 = 0.04, pAl = 1.0; vec2 wN = vec2( 0.0 );
 float dith( ) { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); }
 vec3 moR( vec3 v ) { return v + 2.0 * cross( vQ.xyz, cross( vQ.xyz, v ) + vQ.w * v ); }
@@ -191,6 +192,7 @@ bc *= mix( 1.0, 0.72, eck * 0.7 );`,
 #if NUM_DIR_LIGHTS > 0
 if ( pTr > 0.0 ) { float tn = max( - dot( normal, directionalLights[ 0 ].direction ), 0.0 ); outgoingLight += diffuseColor.rgb * directionalLights[ 0 ].color * tn * pTr * ccSh * RECIPROCAL_PI; }
 #endif
+outgoingLight = ccBad( outgoingLight, diffuseColor.rgb, vWPos );
 #ifdef CC_A2C
 diffuseColor.a = pAl;
 #endif`,

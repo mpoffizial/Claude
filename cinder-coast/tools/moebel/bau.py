@@ -1,10 +1,10 @@
 # Baut die Straßenmöbel: python bau.py <Ziel models.json> [namen…]   (ohne Namen: alle; KERNE = Prozesse; ORD = Zwischenordner)
 import sys, os, json, re, time, multiprocessing as mp
 from stoff import *
-import moebel1, moebel2, moebel3, haus1, haus2, haus3
+import moebel1, moebel2, moebel3, haus1, haus2, haus3, haus4
 # Name: (Funktion, Fehlergrenze je Stufe in m, Reichweite der Verdeckung, Bodenkontakt)
 F = lambda m, *n: {k: getattr(m, k) for k in n}
-ART = {**F(moebel1, 'bank', 'bank2', 'lampeA', 'lampeW', 'lampeP', 'lampeD', 'lampeB', 'lampeC', 'eimer', 'eimer2', 'hydrant', 'brief', 'zeitung', 'kuebelG', 'kuebelK', 'parkuhr', 'trog', 'topf'), 'kasten': moebel1.kasten_, **F(moebel2, 'roller', 'fahrrad', 'buegel', 'halt', 'strschild', 'wegweiser', 'plakat', 'ampelA', 'ampelW', 'poller', 'ring', 'tisch', 'stuhl', 'sessel', 'schirm', 'strandschirm', 'liege', 'handtuch', 'brett'), **F(moebel3, 'kiosk', 'stand', 'container', 'muell', 'palette', 'paletten', 'turm', 'leitplanke', 'leitpfosten', 'strommast', 'baumscheibe', 'korb', 'aufsteller', 'fahne'), **F(haus1, *haus1.ARTEN), **F(haus2, *haus2.ARTEN), **F(haus3, *haus3.ARTEN)}
+ART = {**F(moebel1, 'bank', 'bank2', 'lampeA', 'lampeW', 'lampeP', 'lampeD', 'lampeB', 'lampeC', 'eimer', 'eimer2', 'hydrant', 'brief', 'zeitung', 'kuebelG', 'kuebelK', 'parkuhr', 'trog', 'topf'), 'kasten': moebel1.kasten_, **F(moebel2, 'roller', 'fahrrad', 'buegel', 'halt', 'strschild', 'wegweiser', 'plakat', 'ampelA', 'ampelW', 'poller', 'ring', 'tisch', 'stuhl', 'sessel', 'schirm', 'strandschirm', 'liege', 'handtuch', 'brett'), **F(moebel3, 'kiosk', 'stand', 'container', 'muell', 'palette', 'paletten', 'turm', 'leitplanke', 'leitpfosten', 'strommast', 'baumscheibe', 'korb', 'aufsteller', 'fahne'), **F(haus1, *haus1.ARTEN), **F(haus2, *haus2.ARTEN), **F(haus3, *haus3.ARTEN), **F(haus4, *haus4.ARTEN)}
 FEHLER = (.0005, .003, .011)
 def baue(a):
     name, L = a; t = time.time(); b = Bau(L, 7); ART[name](b); q = b.fertig()

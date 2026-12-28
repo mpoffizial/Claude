@@ -20,7 +20,7 @@ export class Game {
   constructor(eng, world, set, input) {
     Object.assign(this, { eng, world, set, input, scene: eng.scene, cam: eng.cam, paused: false, cut: null, frozen: false, hurt: 0, flashed: 0, lookDx: 0, lookDy: 0, clock: 0, money: 500, trafficK: 1, extraLights: [], sheltered: 0, slow: 1, who: 'nika', stats: { km: 0, foot: 0, arrests: 0, deaths: 0, wrecks: 0, jumps: 0, best: 0, missions: 0, play: 0 } });
     this.rueck = new Rueck(); this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.diff = { in: 0.42, car: 0.8 };
-    this.req = new Requisiten(this.scene, gy); this.peds = new Peds(this); this.fx = new FX(this); this.gischt = new Gischt(this); this.veh = new Vehicles(this); this.combat = new Combat(this); this.player = new Player(this, castLook(this.who)); this.player.perk = CAST[this.who].perk; this.focus = new THREE.Vector3(); world.focus = this.focus; this.applySettings(); set.on(id => this.applySettings(id)); this.mods = [];
+    this.req = new Requisiten(this.scene, gy); this.peds = new Peds(this); this.fx = new FX(this); this.gischt = new Gischt(this); this.veh = new Vehicles(this); this.combat = new Combat(this); this.player = new Player(this, castLook(this.who)); this.world.spieler = this.player; this.player.perk = CAST[this.who].perk; this.focus = new THREE.Vector3(); world.focus = this.focus; this.applySettings(); set.on(id => this.applySettings(id)); this.mods = [];
   }
   use(k, m) { this[k] = m; this.mods.push(m); return m; }
   sees(x, y, z) { return this.fr.containsPoint(V.set(x, y, z)); }

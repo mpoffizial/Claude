@@ -205,7 +205,7 @@ def beckenV(b): # Gartenbecken 7,2 x 3,6 m: Randsteine, Fliesenfries, Skimmer, L
     for s in (-1, 1):
         n = [12, 6, 1][L]; K_ = np.linspace(-X0 - r, X0 + r, n + 1); [b.q(((a + c) / 2, .012, s * (Z0 + r / 2)), ((c - a) / 2 - .0015, .028, r / 2), f, Mo.haust) for a, c in zip(K_[:-1], K_[1:])]
         n = [6, 3, 1][L]; K_ = np.linspace(-Z0, Z0, n + 1); [b.q((s * (X0 + r / 2), .012, (a + c) / 2), (r / 2, .028, (c - a) / 2 - .0015), f, Mo.haust) for a, c in zip(K_[:-1], K_[1:])]
-        b.q((0, -.16, s * (Z0 + .02)), (X0 + .02, .16, .02), 0, Mo.mosaik); b.q((s * (X0 + .02), -.16, 0), (.02, .16, Z0 + .02), 0, Mo.mosaik)
+        b.q((0, -.05, s * 2.5), (5.17, .008, .68), 0, Mo.schwarz); b.q((s * 4.4, -.05, 0), (.77, .008, Z0 + .02), 0, Mo.schwarz) # dunkler Unterbau unter Randsteinen und Dielen
     if L < 2:
         b.q((X0 - .001, -.10, .9), (.012, .07, .17), .004, Mo.weiss); b.q((X0 - .010, -.10, .9), (.012, .045, .14), .002, Mo.schwarz)
         for z in (-.27, .27): P = bogen([(-X0 - .30, .03, z), (-X0 - .30, .86, z), (-X0 + .12, .86, z), (-X0 + .12, -.75, z)], [6, 3][L], .20); b.rohr(P, .021, Mo.edel, 12); b.saule([(.048, .03), (.048, .04), (.026, .046)], 16, Mo.edel, (-X0 - .30, 0, z))

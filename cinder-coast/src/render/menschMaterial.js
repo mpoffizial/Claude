@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { patch } from './mat.js';
 import { L } from '../game/leute.js';
+import { BAD } from '../world/schwimmbad.js';
 // Plätze: 0 Kopfhaut/Gesicht, 1 Körperhaut, 2 Auge, 3 Brauen/Wimpern, 4 Mund, 5 Haar, 6 Bart, 7 Hut, 8 Oberteil, 9 Hose/Rock, 10 Schuhe, 11 Jacke, 12 Brille, 13 Zubehör
 export const NP = 14;
 const col = (h, k = 1) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r * k, c.g * k, c.b * k); };
@@ -11,11 +12,11 @@ export function menschMaterial(look, vm = false) {
   const u = m.userData.u = { uMh: { value: L.tex.haut }, uMf: { value: L.tex.farbe }, uMn: { value: L.tex.normal }, uM1: { value: L.tex.m1 }, uM2: { value: L.tex.m2 }, uMb: { value: L.tex.blatt }, uMa: { value: L.tex.haar }, uC1: { value: Array.from({ length: NP }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.8)) }, uC2: { value: Array.from({ length: NP }, () => new THREE.Vector4(0.8, 0.8, 0.8, 0)) }, uC3: { value: Array.from({ length: NP }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHl: { value: new THREE.Vector3() }, uHa: { value: new THREE.Vector3(1, 1, 1) }, uHb: { value: new THREE.Vector3(1, 1, 1) }, uHaar: { value: new THREE.Vector4() }, uBart: { value: new THREE.Vector4() }, uIris: { value: new THREE.Vector4() }, uLip: { value: new THREE.Vector4() }, uHx: { value: new THREE.Vector4() }, uNass: { value: 0 } };
   farben(m, look); void B; void nichts;
   return patch(m, {
-    vm, key: 'mensch', uniforms: u,
+    vm, key: 'mensch', uniforms: Object.assign(u, BAD.u),
     vPars: `attribute vec4 aMat; flat varying int vS; flat varying float vLy; varying vec4 vMx; varying vec2 vMu; varying vec3 vBP; varying vec3 vBN;`,
     vMain: 'vS = int( aMat.x + 0.5 ); vLy = aMat.z; vMx = vec4( aMat.y / 255.0, aMat.w / 255.0, 0.0, 0.0 ); vMu = uv; vBP = position; vBN = normal;',
     vShadow: 'worldPosition.xyz += inverseTransformDirection( transformedNormal, viewMatrix ) * 0.012;',
-    fPars: /* glsl */`precision highp sampler2DArray;
+    fPars: /* glsl */`precision highp sampler2DArray; ${BAD.pars}
 flat varying int vS; flat varying float vLy; varying vec4 vMx; varying vec2 vMu; varying vec3 vBP; varying vec3 vBN;
 uniform sampler2DArray uMh, uMf, uMn; uniform sampler2D uM1, uM2, uMb, uMa; uniform vec4 uC1[${NP}], uC2[${NP}], uC3[${NP}]; uniform vec3 uHl, uHa, uHb; uniform vec4 uHaar, uBart, uIris, uLip, uHx; uniform float uNass;
 mat3 mTB( vec3 N, vec3 p, vec2 q ) { vec3 q0 = dFdx( p ), q1 = dFdy( p ); vec2 s0 = dFdx( q ), s1 = dFdy( q ); vec3 a = cross( q1, N ), b = cross( N, q0 ), T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float d = max( dot( T, T ), dot( B, B ) ), k = d == 0.0 ? 0.0 : inversesqrt( d ); return mat3( T * k, B * k, N ); }
@@ -64,7 +65,8 @@ diffuseColor = vec4( max( mCol, vec3( 0.0 ) ), mA );`,
 #if NUM_DIR_LIGHTS > 0
 { vec3 Ld = directLight.direction; float nl = dot( geometryNormal, Ld ); if ( mSss > 0.0 ) { vec3 w = vec3( 0.46, 0.2, 0.12 ) * mSss; vec3 wr = clamp( ( vec3( nl ) + w ) / ( ( 1.0 + w ) * ( 1.0 + w ) ), 0.0, 1.0 ) - vec3( max( nl, 0.0 ) ); outgoingLight += max( wr, vec3( -0.25 ) ) * directLight.color * diffuseColor.rgb * RECIPROCAL_PI * vec3( 1.0, 0.82, 0.74 ); if ( mThin > 0.05 ) outgoingLight += vec3( 0.95, 0.22, 0.1 ) * mThin * mThin * directLight.color * RECIPROCAL_PI * diffuseColor.rgb * pow( clamp( dot( -Ld, geometryViewDir ) * 0.5 + 0.5, 0.0, 1.0 ), 2.0 ) * smoothstep( 0.35, -0.6, nl ) * 1.1; }
 if ( mHaar ) { vec3 T = normalize( mT[ 1 ] + normal * ( texture2D( uMa, vMu ).r - 0.5 ) * 0.35 ), Hh = normalize( Ld + geometryViewDir ); float th1 = dot( normalize( T + normal * 0.14 ), Hh ), th2 = dot( normalize( T - normal * 0.12 ), Hh ), s1 = pow( sqrt( max( 0.0, 1.0 - th1 * th1 ) ), 140.0 ), s2 = pow( sqrt( max( 0.0, 1.0 - th2 * th2 ) ), 36.0 ), wn = smoothstep( -0.25, 0.7, nl ); outgoingLight += directLight.color * wn * ( ( vec3( 0.006 ) + sqrt( diffuseColor.rgb ) * 0.03 ) * s1 + diffuseColor.rgb * 0.45 * s2 + sqrt( diffuseColor.rgb ) * 0.018 * s2 ) * ccAO; outgoingLight += diffuseColor.rgb * directLight.color * RECIPROCAL_PI * pow( clamp( dot( -Ld, geometryViewDir ), 0.0, 1.0 ), 5.0 ) * 1.4 * smoothstep( 0.4, -0.5, nl ); } }
-#endif`,
+#endif
+outgoingLight = ccBad( outgoingLight, diffuseColor.rgb, vWPos );`,
   });
 }
 // Hautbilder so tönen, dass die Gesichtsfarbe der gewünschten Farbe entspricht

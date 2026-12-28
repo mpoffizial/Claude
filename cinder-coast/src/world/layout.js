@@ -1,4 +1,5 @@
 // Porto Cinza: Grundriss der Insel. Reine Daten (Höhen, Straßennetz, Blöcke, Gebäude, Orte), ohne Three.js.
+import { lochAt } from './becken.js';
 import { PI, RAD, clamp, lerp, sstep, hyp, rng, fbm, ridge, vnoise, wrap, sq, Grid } from '../core/math.js';
 const { sin, cos, atan2, abs, max, min, floor, round, sqrt } = Math;
 
@@ -124,7 +125,7 @@ const STREET = { type: 'stadt' }, PAVE = { type: 'gehweg' }; // Asphalt und Pfla
 export const terrassen = [], TRITT = 0.36, STUFE = 0.155;
 export function groundAt(x, z, y = 1e4) { // Bodenhöhe inkl. Bordstein, Landstraße, Brücke (nur wenn y nahe/über dem Deck)
   const [r, t] = polar(x, z); let h, road = null;
-  if (r > BAY && r < CITY_R && abs(t) < ALAND) { const d = cityRoad(r, t); h = cityH(r, t) + CURB * sstep(-0.12, 0.1, d); road = d < 0.1 ? STREET : PAVE; if (road === PAVE) for (const q of terrassen) { const dx = x - q.x, dz = z - q.z, w = dx * dx + dz * dz; if (w < q.w2) { h = w < q.R * q.R ? q.y : max(h, q.y - Math.ceil((sqrt(w) - q.R) / TRITT) * STUFE); break; } } } else h = terrainH(x, z);
+  if (r > BAY && r < CITY_R && abs(t) < ALAND) { const d = cityRoad(r, t); h = cityH(r, t) + CURB * sstep(-0.12, 0.1, d); road = d < 0.1 ? STREET : PAVE; if (road === PAVE) { const q = lochAt(x, z); if (q) { groundAt.road = null; return lochAt.y; } } if (road === PAVE) for (const q of terrassen) { const dx = x - q.x, dz = z - q.z, w = dx * dx + dz * dz; if (w < q.w2) { h = w < q.R * q.R ? q.y : max(h, q.y - Math.ceil((sqrt(w) - q.R) / TRITT) * STUFE); break; } } } else h = terrainH(x, z);
   const c = roadGrid.cell(x, z); if (c) { let best = 1e3, bh = 0, bw = 0, br = null; for (const s of c) { const dx = s.q[0] - s.p[0], dz = s.q[2] - s.p[2], tt = clamp(((x - s.p[0]) * dx + (z - s.p[2]) * dz) / (dx * dx + dz * dz)), d = hyp(x - s.p[0] - dx * tt, z - s.p[2] - dz * tt) - s.e.w / 2, hh = lerp(s.p[1], s.q[1], tt); if (s.e.type === 'bridge' && (d > 1.4 || y < hh - 3)) continue; if (d < best) { best = d; bh = hh; bw = s.e.type === 'bridge' ? 1.5 : 1.0; br = s.e; } }
     if (best < bw + 3) { if (br.type === 'bridge') h = max(h, bh + CURB * sstep(-0.1, 0.1, best)); else if (r > RINGS[5].r + RINGS[5].w / 2 || abs(t) > ALAND) h = lerp(bh, h, sstep(bw, bw + 3, best)); if (best < 0.2) road = br; } }
   groundAt.road = road; return h;
