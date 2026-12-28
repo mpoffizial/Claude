@@ -6,6 +6,8 @@ const NT = 26, ME = 16;
 export const brunnen = [];
 const duesen = f => { // Düsen: Ort, Geschwindigkeit, Breite am Anfang und Ende, Stränge
   const D = [], g = 9.81; if (f.art === 'platz') for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), T = 1.10, h = (6.58 - 3.55) / T; D.push({ p: [s * 6.58, 0.79, c * 6.58], v: [-s * h, (f.w - 0.79 + g * T * T / 2) / T, -c * h], T, b: [0.022, 0.13], n: 3 }); }
+  else if (f.art === 'pilz') for (let i = 0; i < 26; i++) { const a = (i + 0.5) / 26 * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), h = 0.42; D.push({ p: [s * 1.17, 1.76, c * 1.17], v: [s * h, 0.05, c * h], T: Math.sqrt(2 * (1.76 - f.w) / g), b: [0.10, 0.17], n: 2 }); }
+  else if (f.art === 'rutsche') for (let i = 0; i < 5; i++) D.push({ p: [(i - 2) * 0.11, 0.05, 0.02], v: [(i - 2) * 0.05, 0, 1.7], T: Math.sqrt(2 * (0.05 - f.w) / g), b: [0.07, 0.16], n: 3 });
   else { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), vy = 5.4, T = (vy + Math.sqrt(vy * vy + 2 * g * (0.4 - f.w))) / g; D.push({ p: [s * 3.6, 0.4, c * 3.6], v: [-s * 0.55, vy, -c * 0.55], T, b: [0.03, 0.2], n: 3 }); } const vy = 8.6, T = (vy + Math.sqrt(vy * vy + 2 * g * (0.8 - f.w))) / g; for (let i = 0; i < 5; i++) { const a = i * 1.2566, k = i ? 0.42 : 0; D.push({ p: [0, 0.8, 0], v: [Math.sin(a) * k, vy * (1 - 0.05 * i), Math.cos(a) * k], T: T * (1 - 0.05 * i), b: [0.035, 0.3], n: 3 }); } }
   return D;
 };
@@ -23,7 +25,7 @@ void main() { float t = vQ.x, u = vQ.y, e = vQ.z, s = vQ.w; float n = texture2D(
       const D = duesen(f), J = [], E = [], c = Math.cos(f.yaw), s = Math.sin(f.yaw), dr = v => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c], R = i => (Math.sin(i * 91.7 + f.x) * 43758.5) % 1; let k = 0;
       for (const d of D) { const p = dr(d.p); for (let i = 0; i < d.n; i++) { const q = 1 + (i - 1) * 0.022, v = dr(d.v).map(x => x * q); v[0] += R(k) * 0.05; v[2] += R(k + 7) * 0.05; J.push([f.x + p[0], f.y + p[1], f.z + p[2], Math.abs(R(++k)), ...v, d.T * (1 + (i - 1) * 0.02), d.b[0] * (1 + i * 0.25), d.b[1] * (0.7 + i * 0.35), 0, 0]); } const e = d.p.map((x, i) => x + d.v[i] * d.T), w = dr(e); if (E.length < ME) E.push([e[0], e[2], Math.hypot(...d.v) * 0.12, Math.abs(R(k + 3))]); for (let i = 0; i < 5; i++) { const a = R(++k) * 6.28, h = 0.55 + 0.35 * Math.abs(R(k + 1)), vy = 1.5 + 1.1 * Math.abs(R(k + 2)); J.push([f.x + w[0], f.y + f.w, f.z + w[2], Math.abs(R(k + 5)), Math.sin(a) * h, vy, Math.cos(a) * h, vy / 4.905, 0.06, 0.16, 1, 0]); } }
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const n = J.length, at = (name, o) => g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(J.flatMap(j => j.slice(o, o + 4))), 4)); at('iP', 0); at('iV', 4); at('iB', 8); g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(f.x, f.y + 2, f.z), f.r + 3); const m = new THREE.Mesh(g, this.mat); m.renderOrder = 6; m.matrixAutoUpdate = false; scene.add(m);
-      const W = this.wasser(f, E); scene.add(W); this.L.push({ f, m, W });
+      const W = f.nurStrahl ? null : this.wasser(f, E); if (W) scene.add(W); this.L.push({ f, m, W });
     }
   }
   // Beckenwasser: Ringwellen der Einschläge, gebrochener Blick auf den Mosaikboden, Lichtnetz der Sonne
@@ -36,5 +38,5 @@ vec3 brBoden( vec2 p, float w ) { vec2 u = p / 0.05, g = abs( fract( u ) - 0.5 )
       fRough: 'roughnessFactor = mix( 0.035, 0.6, clamp( brS, 0.0, 1.0 ) * 0.5 );', fNormal: 'normal = normalize( ( viewMatrix * vec4( normalize( vec3( - brN.x, 1.0, - brN.y ) ), 0.0 ) ).xyz );', fEmis: 'totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.5, 0.95, 1.0 ) * uNight * 0.85;' });
     const g = new THREE.CircleGeometry(f.r, 72).rotateX(-Math.PI / 2), M = new THREE.Mesh(g, m); M.position.set(f.x, f.y + f.w, f.z); M.rotation.y = f.yaw; M.receiveShadow = true; M.layers.enable(3); return M;
   }
-  update(cam, env) { const u = this.u; u.uAmb.value.copy(env.amb).multiplyScalar(0.62); u.uSunCol2.value.copy(U.uSunCol.value).multiplyScalar(0.2 * (env.keyPow ?? 1)); for (const l of this.L) { const d = Math.hypot(cam.position.x - l.f.x, cam.position.z - l.f.z); l.m.visible = d < 260; l.W.visible = d < 700; } }
+  update(cam, env) { const u = this.u; u.uAmb.value.copy(env.amb).multiplyScalar(0.62); u.uSunCol2.value.copy(U.uSunCol.value).multiplyScalar(0.2 * (env.keyPow ?? 1)); for (const l of this.L) { const d = Math.hypot(cam.position.x - l.f.x, cam.position.z - l.f.z); l.m.visible = d < 260; if (l.W) l.W.visible = d < 700; } }
 }

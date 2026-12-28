@@ -1,5 +1,5 @@
 // Porto Cinza: Grundriss der Insel. Reine Daten (Höhen, Straßennetz, Blöcke, Gebäude, Orte), ohne Three.js.
-import { lochAt } from './becken.js';
+import { lochAt, loch } from './becken.js';
 import { PI, RAD, clamp, lerp, sstep, hyp, rng, fbm, ridge, vnoise, wrap, sq, Grid } from '../core/math.js';
 const { sin, cos, atan2, abs, max, min, floor, round, sqrt } = Math;
 
@@ -169,6 +169,8 @@ for (let i = 0; i < 5; i++) { const st = i < 3 ? 2 : 1; for (let j = 0; j + st <
 // ---------------- Besondere Orte --------------------------------------------------------------------------------
 export const at = (r, d) => { const t = d * RAD, [x, z] = pt(r, t); return { x, z, y: cityH(r, t) + CURB, t, yaw: -t }; };
 for (const B of blocks) if (B.kind === 'platz' || B.kind === 'park') { const [x, z] = pt(B.rm, B.tm), R = B.kind === 'platz' || B.i === 1 ? 10.4 : 6.4, y = cityH(B.rm, B.tm) + CURB; let n = 0; while (n < 24 && y - n * STUFE > cityH(B.rm - R - n * TRITT, B.tm) + CURB) n++; terrassen.push({ x, z, R, y, B, n, w2: (R + n * TRITT) ** 2, yaw: -B.tm }); }
+// Freibad: ebene Terrasse im Hang; lokale Achsen u am Ring entlang, v hangabwärts. Becken: Mitte, halbe Maße, Tiefe an beiden Enden
+export const bad = (() => { const B = blocks.find(q => q.kind === 'pool'); if (!B) return null; const [x, z] = pt(B.rm, B.tm), yaw = -B.tm, c = cos(yaw), s = sin(yaw), y = cityH(B.rm, B.tm) + CURB, w = (u, v) => [x + u * c + v * s, z - u * s + v * c], T = { B, x, z, yaw, c, s, y, w, hx: 31, hz: 13.5, tr: [8, 13], b: [{ u: -8.5, v: 0.6, hx: 12.5, hz: 6.25, t: 2.0, t1: 1.3, art: 2, saat: 0.5 }, { u: 12.2, v: 1.4, hx: 4.5, hz: 3.4, t: 1.15, t1: 1.15, art: 1, saat: 0.2 }, { u: 25.3, v: 2.6, hx: 3.6, hz: 3.0, t: 0.35, t1: 0.35, art: 1, saat: 0.75 }] }; loch({ x, z, yaw, hx: T.hx, hz: T.hz, b: y, netz: 1 }); { const [X, Z] = w(10.5, 26.1); loch({ x: X, z: Z, yaw, hx: 2.5, hz: 7.95, b: 0, netz: 1, nurBild: 1 }); } for (const q of T.b) { const [X, Z] = w(q.u, q.v); loch({ x: X, z: Z, yaw, hx: q.hx, hz: q.hz, b: y - q.t, b1: y - q.t1, w: y - 0.035, rand: 0.03, art: q.art, saat: q.saat }); } return T; })();
 export const blockCenter = k => { const [i, j] = k.split(':').map(Number), B = blocks.find(b => b.i === i && b.j === j); return B; };
 { // Sonderbauten in Blöcken
   const sp = (k, o, lx = 0, lz = 0) => { const B = blockCenter(k), t = B.tm + lx / B.rm, r = B.rm + lz, [x, z] = pt(r, t), v = r - o.hz - 1.5, q = o.hx / v; return addBuilding({ x, z, yaw: -t, y: max(cityH(v, t), cityH(v, t - q), cityH(v, t + q)) + CURB + (o.auf || 0), foot: cityH(r - o.hz, t) - 1.2, d: B.d, seed: 77 + bid, roof: 'flach', shop: 0, special: k, front: o.hz, tiers: [{ hx: o.hx, hz: o.hz, y: 0, h: o.h }], ...o }); };
