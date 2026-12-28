@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 export const U = {
+  uVmS: { value: null }, uVmM: { value: new THREE.Matrix4() }, uVmK: { value: 0 }, // eigene Schattenkarte der Ich-Sicht (engine.js)
   uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0.3) },
   uLampMap: { value: null }, uLampRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uLampGain: { value: 1 },
   uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
@@ -107,6 +108,15 @@ vec3 ccDyn( vec3 wp, vec3 wn ) {
 }`;
 let uid = 0;
 // Hängt gemeinsame und eigene Shader-Bausteine an ein Material. h: {uniforms, vPars, vNormal, vMain, vWorld, fPars, fColor, fRough, fNormal, fEmis, fMat, fEnd, wet, defines}
+// Schatten von Waffe, Händen und Ärmeln aufeinander: 9 weiche Abgriffe der eigenen Karte
+const VM_SCHATTEN = /* glsl */`
+uniform highp sampler2DShadow uVmS; uniform mat4 uVmM; uniform float uVmK;
+float ccVmSchatten( vec3 p, vec3 n ) {
+	if ( uVmK < 0.5 ) return 1.0; vec3 q = ( uVmM * vec4( p + n * 0.0022, 1.0 ) ).xyz; if ( max( abs( q.x - 0.5 ), abs( q.y - 0.5 ) ) > 0.492 || q.z > 0.999 ) return 1.0;
+	float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853, s = texture( uVmS, vec3( q.xy, q.z - 0.0004 ) );
+	for ( int i = 0; i < 8; i ++ ) { float r = sqrt( ( float( i ) + 0.6 ) / 8.0 ) * 0.0021, w = a + float( i ) * 2.399963; s += texture( uVmS, vec3( q.xy + vec2( cos( w ), sin( w ) ) * r, q.z - 0.0006 - r * 0.25 ) ); }
+	return s / 9.0;
+}`;
 export function patch(mat, h = {}) {
   const key = h.key || 'cc' + uid++;
   if (h.defines) mat.defines = { ...(mat.defines || {}), ...h.defines };
@@ -129,10 +139,10 @@ ${h.vWorld || ''}
 vWPos = ccW.xyz; vec4 mvPosition = viewMatrix * ccW; gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', (h.vm ? '#define CC_VM\n' : '') + '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = ccW;\n' + (h.vShadow || '') + '\n#ifdef CC_VM\nworldPosition.xyz += uSunDir * 1.15;\n#endif\n#endif');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${PROBE}\n${DYN}\n${h.fPars || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\n${GLSL_COMMON}\n${PROBE}\n${DYN}\n${h.vm ? VM_SCHATTEN : ''}\n${h.fPars || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat ccAO = 1.0; float ccWetK = 1.0;\n${h.fColor || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${h.fRough || ''}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal || ''}\nvec3 ccN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );${h.wet ? WET : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.fNormal || ''}\nvec3 ccN = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );${h.vm ? '\n#if NUM_DIR_LIGHTS > 0\nccLoc *= ccVmSchatten( vWPos, normalize( ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz ) );\n#endif' : ''}${h.wet ? WET : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nvec3 ccL = ccLamp( vWPos, ccN ) + ccDyn( vWPos, ccN ); totalEmissiveRadiance += diffuseColor.rgb * ccL * ( ( 1.0 - 0.7 * metalnessFactor ) * ${h.lampe || '1.0'} );\n${h.fEmis || ''}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${h.fMat || ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= ccAO; reflectedLight.indirectSpecular *= ccAO;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= ccAO;\n#endif`)

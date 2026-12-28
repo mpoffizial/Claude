@@ -12,7 +12,7 @@ export const CAST = {
   juna: { n: 'Juna Falk', job: 'Ex-Biathletin', txt: 'Puls 170 und trotzdem fünf Treffer. Den Sport hat sie aufgegeben, das Zielen nicht.', plus: 'Ruhigere Hand, weniger Rückstoß, schnelleres Nachladen', perk: { aim: 0.62, reload: 0.8 }, look: { f: 1, o: 'o.lauf', k: 'k.w3', h: ['h.bob'], seed: 108, alter: 0.08, masse: 0.4, muskel: 0.66, prop: 0.5, stark: 0.9, pal: { skin: 0xe8c2a6, hair: 0xc9ab6e, top: 0x27404f, top2: 0xd77a55, pants: 0x1c1c1e, shoe: 0xe6e2d8, iris: 0x5b7f95, accent: 0xd77a55 } } },
   milo: { n: 'Milo Reuter', job: 'Tüftler und Dieb', txt: 'Jedes Schloss ist ein Gespräch, sagt er. Die Polizei hat ihn noch nie zweimal gesehen.', plus: 'Hitze sinkt schneller, Autos knacken ohne Alarm', perk: { cool: 1.6, quiet: 1 }, look: { o: 'o.hoodie', k: 'k.m3', h: ['h.locken', 'h.brille'], seed: 105, alter: 0.1, masse: 0.38, muskel: 0.42, pal: { skin: 0xcf9670, hair: 0x2f1c10, top: 0x5a6b3a, top2: 0x1b1a19, pants: 0x4a4f57, shoe: 0x3c4148, iris: 0x4a3420, accent: 0xe2c80a } } },
 };
-export const castLook = id => { const l = CAST[id].look; return { ...l, h: [...l.h], pal: { ...l.pal } }; };
+export const castLook = id => { const l = CAST[id].look; return { ...l, gw: id, h: [...l.h], pal: { ...l.pal } }; };
 const M = Object.keys(OUTFITS.m), W = Object.keys(OUTFITS.w), HM = ['h.kurz', 'h.scheitel', 'h.stoppel', 'h.locken', 'h.kappe', 'h.kurz', 'h.scheitel', null], HW = ['h.lang', 'h.bob', 'h.zopf', 'h.dutt', 'h.lang', 'h.locken', 'h.zopf'];
 // Herkunft auf der Insel: Anteil, Hauttöne, Haarfarben, Augen, Gesichtsform
 const HERK = [

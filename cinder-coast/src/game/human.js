@@ -31,6 +31,7 @@ export const RIG = [mkRig({ l: [0.249, 0.263, 0.415, 0.425], j: spiegel({ hips: 
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), t4 = V(), q0 = Q(), q1 = Q(), q2 = Q(), q3 = Q();
 // Finger je Hand: 15 Beugungen (Daumen … kleiner Finger, je drei Gelenke), 5 Spreizungen (+ = zur Daumenseite), Drehung des Daumens um sich selbst
 export const NF = 21;
+export function beuge(F, c, zeige = c, daumen = c) { for (let f = 0; f < 5; f++) { const k = f === 0 ? daumen : f === 1 ? zeige : c, o = f * 3; if (f === 0) { F[0] = 0.12 + k * 0.2; F[1] = k * 0.32; F[2] = k * 0.45; } else { const fa = clamp(1.4 - k, 0, 1), w = 1 + (f - 2.5) * (0.04 + 0.16 * fa); F[o] = (k * 0.86 - 0.06 * fa) * w; F[o + 1] = k * 1.02 * w; F[o + 2] = k * 0.62 * w; } } for (let i = 15; i < NF; i++) F[i] = 0; return F; }
 export class Pose {
   constructor(f) { this.R = RIG[f ? 1 : 0]; this.q = Array.from({ length: N }, Q); this.p = Array.from({ length: N }, () => V()); this.fi = [new Float32Array(NF), new Float32Array(NF)]; }
   place(i) { const a = PAR[i], o = qrot(t0, this.q[a], this.R.off[i]), P = this.p[a], p = this.p[i]; p[0] = P[0] + o[0]; p[1] = P[1] + o[1]; p[2] = P[2] + o[2]; return p; }
@@ -44,7 +45,7 @@ export class Pose {
   hand(s, fingers, thumb, curl) { const h = s > 0 ? 8 : 13; qbasis(q0, fingers, thumb); qmul(this.q[h], q0, this.R.R[h]); qmul(q1, qconj(q2, this.q[h - 1]), this.q[h]); const a = s > 0 ? AD : [-AD[0], AD[1], 0], k = q1[0] * a[0] + q1[1] * a[1] + q1[2] * a[2], l = Math.hypot(k, q1[3]) || 1; let an = 2 * Math.atan2(k / l, q1[3] / l); if (an > PI) an -= TAU; if (an < -PI) an += TAU; an *= 0.25; const sn = Math.sin(an); q2[0] = a[0] * sn; q2[1] = a[1] * sn; q2[2] = 0; q2[3] = Math.cos(an); qmul(q3, this.q[h - 1], q2); for (let c = 0; c < 4; c++) this.q[h - 1][c] = q3[c]; this.place(h); this.curl(s, curl); }
   handLoose(s, curl = 0.35) { const h = s > 0 ? 8 : 13; for (let c = 0; c < 4; c++) this.q[h][c] = this.q[h - 1][c]; this.curl(s, curl); }
   // Finger beugen: c 0 = natürlich offen … 1.5 = Faust; zeige: eigener Wert für den Zeigefinger, daumen: für den Daumen
-  curl(s, c, zeige = c, daumen = c) { const h = s > 0 ? 8 : 13, F = this.fi[s > 0 ? 0 : 1]; for (let a = 0; a < 4; a++) this.q[h + 1][a] = this.q[h][a]; this.place(h + 1); for (let f = 0; f < 5; f++) { const k = f === 0 ? daumen : f === 1 ? zeige : c, o = f * 3; if (f === 0) { F[0] = 0.12 + k * 0.2; F[1] = k * 0.32; F[2] = k * 0.45; } else { const fa = clamp(1.4 - k, 0, 1), w = 1 + (f - 2.5) * (0.04 + 0.16 * fa); F[o] = (k * 0.86 - 0.06 * fa) * w; F[o + 1] = k * 1.02 * w; F[o + 2] = k * 0.62 * w; } } for (let i = 15; i < NF; i++) F[i] = 0; }
+  curl(s, c, zeige = c, daumen = c) { const h = s > 0 ? 8 : 13; for (let a = 0; a < 4; a++) this.q[h + 1][a] = this.q[h][a]; this.place(h + 1); beuge(this.fi[s > 0 ? 0 : 1], c, zeige, daumen); }
   // Fingerwinkel unmittelbar setzen (Griffe aus tools/waffen/greifen.py)
   finger(s, W, o = 0) { const F = this.fi[s > 0 ? 0 : 1]; for (let i = 0; i < NF; i++) F[i] = W[o + i]; }
   // Fuß: Zielknöchel im Figurenraum, Neigung (+ = Spitze hoch), Drehung
