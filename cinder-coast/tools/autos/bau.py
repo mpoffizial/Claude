@@ -27,6 +27,17 @@ def baue_boot(lod=0): # Motorboot: fester Rumpf, Cockpit, Außenborder und Lenkr
         for k, q in T.items(): v = einfach(q, {'': 36000, '.i': 52000, '.m': 11000, '.l': 3400}[k], .0006, .05, L=7.5); g = eins([x for j, x in T.items() if j != k and j != '.l']) if k != '.l' else None; o[k] = packe(v, verdeckung(v, g, n=40, weit=.6, boden=False))
     print('moewe', lod, ' '.join('%s P %d D %d' % (k or 'rumpf', r['n'], r['t']) for k, r in o.items()), '%.1fs' % (time.time() - t), flush=True)
     return o, dict(axles=[1, -1], Rw=.3, W=2.42, H=1.2, lenk=[.905, .33, .66], auge=[-.4, 1.33, -.10], schiff=dict(motor=[0, .45, -3.48]), teile={'.l': [-.4, .905, .33, .66]})
+def baue_heli(lod=0): # Hubschrauber: Zelle, Kabine und beide Rotoren getrennt; ab lod 1 Zelle und Kabine in einem Stück, die Rotoren drehen immer für sich
+    import segler as B
+    t = time.time(); T = B.segler(lod); o = {}; NR, NH = tuple(B.NABE * .001), tuple(B.HECKR * .001)
+    if lod:
+        v = einfach(eins([T[''], T['.i']]) if lod == 1 else T[''], {1: 13000, 2: 1900}[lod], {1: .006, 2: .035}[lod], .04, L=7.5); v = sauber(eins([v, T['.kufen']])) if lod == 2 else v; o[''] = packe(v, verdeckung(v, n=24, weit=.8, boden=False))
+        for k, z in (('.r', {1: 500, 2: 60}), ('.b', {1: 700, 2: 160}), ('.h', {1: 160, 2: 40}), ('.g', {1: 160, 2: 60})): v = einfach(T[k], z[lod], {1: .006, 2: .03}[lod], .04, L=5.); o[k] = packe(v, verdeckung(v, n=24, weit=.5, boden=False))
+    else:
+        fest_ = {'': eins([T['.i'], T['.r'].bewegt(np.eye(3), NR), T['.h'].bewegt(np.eye(3), NH)]), '.i': T[''], '.r': eins([T['.b'], T[''].bewegt(np.eye(3), tuple(-x for x in NR))]), '.b': T['.r'], '.h': T['.g'], '.g': T['.h'], '.s': None, '.k': None, '.p': None}
+        for k, q in T.items(): v = einfach(q, {'': 72000, '.i': 56000, '.r': 12000, '.b': 4200, '.h': 2200, '.g': 900, '.s': 1800, '.k': 1600, '.p': 3400}[k], .0005, .05, L=7.5); o[k] = packe(v, verdeckung(v, fest_[k], n=40, weit=.6, boden=False))
+    print('kolibri', lod, ' '.join('%s P %d D %d' % (k or 'rumpf', r['n'], r['t']) for k, r in o.items()), '%.1fs' % (time.time() - t), flush=True)
+    r_ = lambda a: [round(float(x), 4) for x in a]; return o, dict(axles=[1, -1], Rw=.3, W=2.2, H=3.1, auge=[-.335, 1.615, .47], heli=dict(r=r_(NR), h=r_(NH), R=4.9, Rh=.79, s=r_(B.KNUEPPEL * .001), k=[r_(x * .001) for x in B.HEBEL]), teile={'.r': r_(NR) + [0], '.b': r_(NR) + [0], '.h': r_(NH) + [0], '.g': r_(NH) + [0], '.s': r_(B.KNUEPPEL * [-.001, .001, .001]) + [0], '.k': r_(B.HEBEL[0] * .001) + [0]})
 def baue_kradrad(name, lod=0):
     import krad2 as K
     t = time.time(); q = {'kradv': K.rad_v, 'kradh': K.rad_h}[name](lod); v = einfach(q, {0: 18000, 1: 1500, 2: 340}[lod], {0: .0005, 1: .003, 2: .009}[lod], {0: .06, 1: .03, 2: .02}[lod], L=.62); r = packe(v, verdeckung(v, n=40, weit=.12, boden=False)); print('rad.' + name, lod, 'P', r['n'], 'D', r['t'], 'roh', len(q.T), '%.1fs' % (time.time() - t), flush=True); return r
@@ -47,6 +58,6 @@ if __name__ == '__main__':
         if n.startswith('rad.krad'): out[a] = baue_kradrad(n[4:], int(l or 0)); continue
         if n.startswith('rad.'): out[a] = baue_rad(n[4:], int(l or 0)); continue
         if n.startswith('in.'): out[a] = baue_teil(n[3:], int(l or 0)); continue
-        r, m = baue_krad(int(l or 0)) if n == 'libelle' else baue_boot(int(l or 0)) if n == 'moewe' else baue(n, int(l or 0), bool(os.environ.get('ROH'))); mt[n] = m
+        r, m = baue_krad(int(l or 0)) if n == 'libelle' else baue_boot(int(l or 0)) if n == 'moewe' else baue_heli(int(l or 0)) if n == 'kolibri' else baue(n, int(l or 0), bool(os.environ.get('ROH'))); mt[n] = m
         for k, v in r.items(): out[a + k] = v
     json.dump(out, open(sys.argv[1], 'w')); json.dump(mt, open(sys.argv[1] + '.meta', 'w'))

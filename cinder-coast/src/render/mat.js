@@ -4,7 +4,8 @@ import * as THREE from 'three';
 
 export const U = {
   uVmS: { value: null }, uVmM: { value: new THREE.Matrix4() }, uVmK: { value: 0 }, // eigene Schattenkarte der Ich-Sicht (engine.js)
-  uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0.3) },
+  uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0.3) }, uRw: { value: new THREE.Vector4(0, -99, 0, 0) }, // uRw: Rotorabwind (Ort am Boden, Stärke)
+ 
   uLampMap: { value: null }, uLampRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uLampGain: { value: 1 },
   uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogSun: { value: new THREE.Color(1, 0.8, 0.6) }, uFogP: { value: new THREE.Vector3(0.00022, 0.0045, 1) },

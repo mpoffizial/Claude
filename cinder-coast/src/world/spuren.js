@@ -10,9 +10,9 @@ export class Spuren {
     this.r = r; this.N = 0; this.dx = 0.25; this.ruhe = 99; this.t = 0; this.warte = []; this.o = [0, 0]; this.neu = true; this.alt = new Map();
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); this.q = new THREE.Mesh(g); this.q.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.q); this.cam = new THREE.Camera();
     const v4 = n => Array.from({ length: n }, () => new THREE.Vector4()), m = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, depthTest: false, depthWrite: false });
-    this.u = { tA: { value: null }, uO: { value: new THREE.Vector2() }, uSh: { value: new THREE.Vector2() }, uN: { value: 512 }, uDx: { value: 0.25 }, uK: { value: 0.03 }, uZ: { value: 0 }, uHgt: { value: terrain.tex }, uHR: { value: terrain.rect }, uNoise: U.uNoise, uP: { value: v4(NB) }, uL: { value: v4(NB) }, uPa: { value: v4(NB) }, uLa: { value: v4(NB) }, uS: { value: v4(NB) }, uT: { value: v4(NT) }, uTf: { value: new Float32Array(NT) }, uNT: { value: 0 }, uAb: { value: 1 } };
+    this.u = { tA: { value: null }, uO: { value: new THREE.Vector2() }, uSh: { value: new THREE.Vector2() }, uN: { value: 512 }, uDx: { value: 0.25 }, uK: { value: 0.03 }, uZ: { value: 0 }, uHgt: { value: terrain.tex }, uHR: { value: terrain.rect }, uNoise: U.uNoise, uP: { value: v4(NB) }, uL: { value: v4(NB) }, uPa: { value: v4(NB) }, uLa: { value: v4(NB) }, uS: { value: v4(NB) }, uT: { value: v4(NT) }, uTf: { value: new Float32Array(NT) }, uNT: { value: 0 }, uAb: { value: 1 }, uRa: { value: new THREE.Vector4() } };
     // Zustand: Höhe, Tempo, Schaum, Blasen
-    this.m = m(/* glsl */`uniform sampler2D tA, uHgt, uNoise; uniform vec4 uHR, uP[${NB}], uL[${NB}], uPa[${NB}], uLa[${NB}], uS[${NB}], uT[${NT}]; uniform float uTf[${NT}], uDx, uK, uZ, uAb; uniform vec2 uO, uSh; uniform int uN, uNT;
+    this.m = m(/* glsl */`uniform sampler2D tA, uHgt, uNoise; uniform vec4 uHR, uP[${NB}], uL[${NB}], uPa[${NB}], uLa[${NB}], uS[${NB}], uT[${NT}]; uniform float uTf[${NT}], uDx, uK, uZ, uAb; uniform vec2 uO, uSh; uniform int uN, uNT; uniform vec4 uRa;
 const vec4 RU[13] = vec4[13]( ${RUMPF.map(r => `vec4( ${r.slice(0, 4).map(f3).join(', ')} )`).join(', ')} );
 vec4 A( ivec2 q ) { return q.x < 0 || q.y < 0 || q.x >= uN || q.y >= uN ? vec4( 0.0 ) : texelFetch( tA, q, 0 ); }
 // eingetauchte Tiefe des Rumpfs an der Stelle q (Bootskoordinaten); L = Höhe über Wasser, Neigung quer, Neigung längs
@@ -33,6 +33,9 @@ void main() { ivec2 c = ivec2( gl_FragCoord.xy ), q = c + ivec2( uSh ); vec2 p =
 		// Bugwelle vor dem Gleiten
 		float m = sp * smoothstep( 9.0, 4.0, sp ) * 0.12, bw = smoothstep( 0.4, 0.0, abs( ax - 0.35 - 0.36 * ( 2.7 - a.y ) ) ) * smoothstep( 2.9, 2.2, a.y ) * smoothstep( -0.6, 1.2, a.y ); h += bw * m * 0.02; F += bw * m * smoothstep( 0.45, 0.7, nz ) * 0.12; }
 	for ( int i = 0; i < uNT; i ++ ) { vec4 T = uT[ i ]; vec2 a = p - T.xy; float z = dot( a, a ) / ( T.z * T.z ); if ( z > 4.0 ) continue; h += T.w * ( 1.0 - z ) * exp( - z * 1.6 ); F += uTf[ i ] * exp( - z * 1.8 ) * ( 0.3 + 1.4 * nz ); }
+	// Rotorabwind: drückt unter dem Rotor ein, treibt kurze Wellen und Schaumstreifen strahlenförmig nach außen
+	if ( uRa.z > 0.01 ) { vec2 a = p - uRa.xy; float r = length( a ), q = r / uRa.w; if ( q < 4.0 ) { float ri = smoothstep( 0.2, 0.95, q ) * smoothstep( 4.0, 1.15, q ) * uRa.z, an = atan( a.y, a.x ) * 0.3183099;
+		float n1 = texture2D( uNoise, vec2( an * 2.0, r * 0.115 - uZ * 0.52 ) ).g, n2 = texture2D( uNoise, vec2( an * 5.0 + 0.3, r * 0.16 - uZ * 0.9 ) ).b, n3 = texture2D( uNoise, vec2( an * 6.0 + 0.6, r * 0.045 - uZ * 0.33 ) ).g; v += ( n1 * 0.62 + n2 * 0.38 - 0.5 ) * ri * 0.026; h -= smoothstep( 1.0, 0.1, q ) * uRa.z * 0.0011; F += ri * smoothstep( 0.55, 0.7, n3 * 0.7 + n2 * 0.3 ) * smoothstep( 3.0, 1.0, q ) * 0.02; } }
 	// steile Kämme brechen
 	F += smoothstep( 0.13, 0.3, h ) * smoothstep( 0.45, 0.62, nz ) * 0.05 * w;
 	vec2 ra = min( vec2( c ), vec2( uN - 1 - c.x, uN - 1 - c.y ) ); float rd = smoothstep( 0.0, 14.0, min( ra.x, ra.y ) ); h *= mix( 0.7, 1.0, rd ); v *= mix( 0.7, 1.0, rd );
@@ -51,7 +54,7 @@ void main() { ivec2 c = ivec2( gl_FragCoord.xy ); vec4 s = A( c ); float l = A( 
   tropfen(x, z, r, h, f = 0) { if (this.warte.length < 96) this.warte.push([x, z, Math.max(r, this.dx * 1.6), h, f]); this.ruhe = 0; }
   // Boote: Liste { x, z, y (über Wasser), l, f, sp, gas, id }
   update(dt, focus, boote, stufe) {
-    const [N, dx] = stufe > 1 ? [768, 0.25] : [448, 0.32]; this.groesse(N, dx); let aktiv = boote.some(b => Math.abs(b.sp) > 0.7 || b.gas > 0.05); if (aktiv) this.ruhe = 0; else this.ruhe += dt; const an = this.ruhe < 32; this.w.uSp.value.w = an ? 1 : 0; if (!an) { this.neu = true; this.alt.clear(); return; }
+    const [N, dx] = stufe > 1 ? [768, 0.25] : [448, 0.32]; this.groesse(N, dx); let aktiv = this.u.uRa.value.z > 0.02 || boote.some(b => Math.abs(b.sp) > 0.7 || b.gas > 0.05); if (aktiv) this.ruhe = 0; else this.ruhe += dt; const an = this.ruhe < 32; this.w.uSp.value.w = an ? 1 : 0; if (!an) { this.neu = true; this.alt.clear(); return; }
     this.t = Math.min(this.t + dt, 4 * HZ); const n = Math.floor(this.t / HZ + 1e-6); if (!n) return; this.t -= n * HZ; const r = this.r, ziel = r.getRenderTarget(), u = this.u;
     // Fenster rückt nach hinten, wenn man selbst fährt: Die Spur liegt hinter dem Boot
     const ox = Math.round(focus.x / dx - N / 2), oz = Math.round(focus.z / dx - N / 2);
