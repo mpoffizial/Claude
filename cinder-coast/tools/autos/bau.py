@@ -10,6 +10,18 @@ def baue_teil(name, lod=0):
     import innen as I
     t = time.time(); q = {'lenkrad': lambda: I.lenkrad(lod), 'lenkrad_k': lambda: I.lenkrad_alt(lod), 'lenkrad_g': lambda: I.lenkrad_alt(lod, True), 'seat': lambda: I.sitz(lod), 'sportsitz': lambda: I.sitz(lod, 'sport'), 'bank': lambda: I.bank(0.66, lod), 'dash': lambda: I.brett(lod, 0.74), 'dash_k': lambda: I.brett(lod, 0.70, stil='klassik')}[name](); v = einfach(q, 200, {0: 0.0012 if 'lenk' not in name else 0.0005, 1: 0.005}[lod], 0.05); r = packe(v, verdeckung(v, n=40, weit=0.25, boden=False)); print('in.' + name, lod, 'P', r['n'], 'D', r['t'], 'roh', len(q.T), '%.1fs' % (time.time() - t), flush=True); return r
 ZIEL = {0: 25000, 1: 5200, 2: 1100}
+def baue_krad(lod=0): # Motorrad: feste und bewegte Teile getrennt (vorn lenkt, unten federt, schwinge dreht, staender klappt); ab lod 1 ein Stück
+    import krad2 as K
+    t = time.time(); T = {k: getattr(K, n)(lod) for k, n in (('', 'rumpf'), ('.v', 'vorn'), ('.u', 'unten'), ('.s', 'schwinge'))}; o = {}
+    if lod: v = einfach(eins(list(T.values())), {1: 7800, 2: 1700}[lod], {1: 0.0035, 2: 0.022}[lod], 0.04, L=2); o[''] = packe(v, verdeckung(v, n=24, weit=0.5))
+    else:
+        T['.t'] = K.staender(0); r = [K.rad_v(1).bewegt(np.eye(3), K.VA * .001), K.rad_h(1).bewegt(np.eye(3), K.HA * .001)]
+        for k, q in T.items(): v = einfach(q, {'': 52000, '.v': 32000, '.u': 13000, '.s': 26000, '.t': 1500}[k], 0.0006, 0.05, L=2); g = eins([x for j, x in T.items() if j != k and j != '.t'] + r); o[k] = packe(v, verdeckung(v, g, n=40, weit=0.35))
+    print('libelle', lod, ' '.join('%s P %d D %d' % (k or 'rumpf', r['n'], r['t']) for k, r in o.items()), '%.1fs' % (time.time() - t), flush=True)
+    return o, dict(axles=[.730, -.690], Rw=.310, W=.80, H=1.12, wheel='kradv', wheel2='kradh', wx=0, auge=[0, 1.5, -.03], krad=dict(kopf=[round(float(x) * .001, 5) for x in K.S0[1:]], achse=[round(float(x), 6) for x in K.A[1:]], lager=[.430, -.190], staender=[.118, .262, -.112]))
+def baue_kradrad(name, lod=0):
+    import krad2 as K
+    t = time.time(); q = {'kradv': K.rad_v, 'kradh': K.rad_h}[name](lod); v = einfach(q, {0: 18000, 1: 1500, 2: 340}[lod], {0: .0005, 1: .003, 2: .009}[lod], {0: .06, 1: .03, 2: .02}[lod], L=.62); r = packe(v, verdeckung(v, n=40, weit=.12, boden=False)); print('rad.' + name, lod, 'P', r['n'], 'D', r['t'], 'roh', len(q.T), '%.1fs' % (time.time() - t), flush=True); return r
 def baue(name, lod=0, roh=False): # liefert {'': Karosserie, 'i': Innenraum (nur lod 0)}
     t = time.time(); w, meta = AUTOS[name](lod); schilder(name, w); h = w.fertig(); re = getattr(w, 'rechts', None); h2 = re.fertig() if re else h; w.q = sauber(eins([h, h2.spiegel()] + w.ganz)); w.teil = []; o = {}
     if hasattr(w, 'nach') and lod < 2: w.nach(w)
@@ -24,8 +36,9 @@ if __name__ == '__main__':
     out = {}; mt = {}
     for a in sys.argv[2:]:
         n, _, l = a.partition('@')
+        if n.startswith('rad.krad'): out[a] = baue_kradrad(n[4:], int(l or 0)); continue
         if n.startswith('rad.'): out[a] = baue_rad(n[4:], int(l or 0)); continue
         if n.startswith('in.'): out[a] = baue_teil(n[3:], int(l or 0)); continue
-        r, m = baue(n, int(l or 0), bool(os.environ.get('ROH'))); mt[n] = m
+        r, m = baue_krad(int(l or 0)) if n == 'libelle' else baue(n, int(l or 0), bool(os.environ.get('ROH'))); mt[n] = m
         for k, v in r.items(): out[a + k] = v
     json.dump(out, open(sys.argv[1], 'w')); json.dump(mt, open(sys.argv[1] + '.meta', 'w'))
