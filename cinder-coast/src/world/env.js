@@ -24,7 +24,7 @@ export class Env {
     if (this.auto) { this.left -= dt; if (this.left < 0) this.set(NEXT[this.kind][Math.floor(Math.random() * NEXT[this.kind].length)]); }
     const T = { dust: 0, ...WEATHER[this.kind] }, w = this.w; for (const k of ['cover', 'haze', 'rain', 'wind', 'fog', 'dim', 'sea', 'dust']) w[k] = damp(w[k], T[k], k === 'rain' ? 0.12 : 0.06, dt);
     this.wet = w.rain > 0.08 ? Math.min(1, this.wet + dt * w.rain * 0.05) : Math.max(0, this.wet - dt * 0.007);
-    U.uTime.value += dt; U.uRain.value = w.rain < 0.03 ? 0 : w.rain; U.uWet.value = this.wet; U.uWind.value.set(Math.cos(0.4) * w.wind, Math.sin(0.4) * w.wind); sea.rough = w.sea;
+    U.uTime.value += dt; U.uRain.value = w.rain < 0.03 ? 0 : w.rain; U.uWet.value = this.wet; U.uWind.value.set(0.25 * w.wind, -0.968 * w.wind); sea.rough = w.sea;
     // Blitze
     this.flash = Math.max(0, this.flash - dt * 4.5); if (this.kind === 'gewitter' && w.rain > 0.5) { this.nextBolt -= dt; if (this.nextBolt < 0) { this.nextBolt = 5 + Math.random() * 14; this.flash = 1; const d = 300 + Math.random() * 2600; this.onThunder?.(d); } } if (this.flash > 0.3 && this.flash < 0.5 && Math.random() < 0.2) this.flash = 0.9; U.uLightning.value = this.flash * this.flash * 2.2;
     const h = this.time, s = this.sun = sunAt(h), el = Math.asin(s[1]) / RAD; this.el = el; const hour = Math.abs(((h + 24 - this.last.t) % 24)); const sunMoved = this.last.t < 0 || hour > 0.012, wk = w.cover + w.haze * 0.3 + w.dim + w.fog * 0.1 + w.dust;

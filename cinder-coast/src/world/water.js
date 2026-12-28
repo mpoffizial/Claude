@@ -88,7 +88,7 @@ void main() { if ( uBootP[ 0 ].w > 0.5 && imBoot( vWPos ) ) discard; vec3 V = ca
   // die vier nächsten Boote schneiden ihren Rumpf aus der Wasserfläche
   boote(list, cam, dt, focus, stufe) {
     const N = list.filter(v => v.meta?.schiff && !v.weit).map(v => [(v.x - cam.x) ** 2 + (v.z - cam.z) ** 2, v]).filter(q => q[0] < 90000).sort((a, b) => a[0] - b[0]), t = U.uTime.value, B = []; for (let i = 0; i < 4; i++) { const v = N[i]?.[1], P = this.u.uBootP.value[i]; if (!v) { P.w = 0; continue; } const e = v.mat.elements; P.set(e[12], e[13], e[14], 1); Q.setFromRotationMatrix(v.mat); this.u.uBootQ.value[i].set(Q.x, Q.y, Q.z, Q.w); if (v.rb.on) B.push({ v, id: v.uid, x: e[12], z: e[14], y: e[13] - waterH(e[12], e[14], t), yaw: v.yaw, l: e[1], f: e[9], sp: v.speed || 0, gas: v.driver != null ? Math.max(0, v.rb.gas ?? v.c?.gas ?? 0) : 0 }); }
-    if (dt > 0) this.spuren.update(dt, focus, B, stufe); return B;
+    if (dt > 0) this.spuren.update(dt, focus, this.segler?.fahrer.length ? B.concat(this.segler.fahrer) : B, stufe); return B;
   }
   update(cam, time, sunPower) { if (this.sichtbar?.() !== false) this.wellen.update(time); this.mesh.position.set(Math.round(cam.x / 3.2) * 3.2, 0, Math.round(cam.z / 3.2) * 3.2); this.mesh.updateMatrixWorld(); this.u.uSunP.value = sunPower; this.u.uRough.value = uRauh.value = sea.rough; }
 }

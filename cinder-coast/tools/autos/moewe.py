@@ -209,7 +209,7 @@ def innen_(lod):
             for z in (430, -1330): q = lambda M: lege(M, (-s, 0, 0), (s * (CB(z) - 1), 430 if z > 0 else 560, z)); o.append(fest(q(kring([(66, 0), (84, 0), (84, 5), (78, 9), (66, 6)], 40)), GEL)); o.append(fest(q(kdreh([(66, -2), (60, 3), (20, 5), (18, 9), (0, 11)], 32)), SCHW))
             o.append(fest(kasten((s * (CB(-470) + 40), 352, -470), (30, 9, 700), 3), Mt.teppich if False else SCHW))
     if lod == 0: # Tau, aufgeschossen hinten rechts
-        t = np.linspace(0, 7.6 * 2 * np.pi, 420); r = 62 + 74 * np.abs(((t / (2 * np.pi)) % 2.6) / 1.3 - 1); P = np.column_stack([-760 + r * np.cos(t), BODEN + 20 + 10 * np.floor(t / (2 * np.pi * 1.3)) + 3 * np.sin(t * 1.7), -1250 + r * np.sin(t)]); q = schlauch(P, 7.5, TAU, 8); l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); i = np.argmin(((q.V[:, None, :] - P[None, ::4] * .001) ** 2).sum(-1), 1) * 4; q.G[:] = np.column_stack([(l[i] / 26 / 255) % 1.0, np.tile(np.arange(8) / 8, len(q.V) // 8 + 1)[:len(q.V)]]); o.append(q)
+        t = np.linspace(0, 7.6 * 2 * np.pi, 420); r = 62 + 74 * np.abs(((t / (2 * np.pi)) % 2.6) / 1.3 - 1); P = np.column_stack([-760 + r * np.cos(t), BODEN + 20 + 10 * np.floor(t / (2 * np.pi * 1.3)) + 3 * np.sin(t * 1.7), -1250 + r * np.sin(t)]); from segel import tau; o.append(tau(P, 7.5, 8))
     for s in (1, -1): o += steuersitz(s, lod)
     return o + bank(lod) + pult(lod) + scheibe_(lod)
 # ---------------- Außenborder und Lenkrad ------------------------------------------------------------------------------------------

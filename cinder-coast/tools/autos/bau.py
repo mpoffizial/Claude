@@ -38,6 +38,18 @@ def baue_heli(lod=0): # Hubschrauber: Zelle, Kabine und beide Rotoren getrennt; 
         for k, q in T.items(): v = einfach(q, {'': 72000, '.i': 56000, '.r': 12000, '.b': 4200, '.h': 2200, '.g': 900, '.s': 1800, '.k': 1600, '.p': 3400}[k], .0005, .05, L=7.5); o[k] = packe(v, verdeckung(v, fest_[k], n=40, weit=.6, boden=False))
     print('kolibri', lod, ' '.join('%s P %d D %d' % (k or 'rumpf', r['n'], r['t']) for k, r in o.items()), '%.1fs' % (time.time() - t), flush=True)
     r_ = lambda a: [round(float(x), 4) for x in a]; return o, dict(axles=[1, -1], Rw=.3, W=2.2, H=3.1, auge=[-.335, 1.615, .47], heli=dict(r=r_(NR), h=r_(NH), R=4.9, Rh=.79, s=r_(B.KNUEPPEL * .001), k=[r_(x * .001) for x in B.HEBEL]), teile={'.r': r_(NR) + [0], '.b': r_(NR) + [0], '.h': r_(NH) + [0], '.g': r_(NH) + [0], '.s': r_(B.KNUEPPEL * [-.001, .001, .001]) + [0], '.k': r_(B.HEBEL[0] * .001) + [0]})
+def baue_segel(lod=0): # Segelyacht: Rumpf, stehendes Gut, gepackte Segel, gesetzte Segel, Bordteil der Leinen, Namen; ab lod 1 je ein Stück für Liegeplatz und Fahrt
+    import segel as B
+    t = time.time(); T = B.segel(lod); o = {}
+    if lod:
+        for k, L in (('', ['', '.r', '.p']), ('.f', ['', '.r', '.s'])): v = einfach(eins([T[j] for j in L] + ([B.leinen(1)] if lod == 1 and not k else [])), {1: 7600, 2: 1900}[lod], {1: .004, 2: .012}[lod], .04, L=7.5); o[k] = packe(v, verdeckung(v, n=24, weit=.8, boden=False))
+        if lod == 1:
+            for k, q in (('.k', B.stegklampe(1)), ('.z', B.stegsaeule(1))): v = sauber(q); o[k] = packe(v, verdeckung(v, n=24, weit=.3, boden=False))
+    else:
+        T['.l'] = B.leinen(0); T['.k'] = B.stegklampe(0); T['.z'] = B.stegsaeule(0); T.update({'.n%d' % i: B.name(i) for i in range(len(B.NAMEN))})
+        rest = {'': [T['.r'], T['.p']], '.r': [T['']], '.p': [T[''], T['.r']], '.l': [T['']]}
+        for k, q in T.items(): v = einfach(q, {'': 60000, '.r': 9000, '.p': 26000, '.s': 9000}.get(k, 9000), .0004, .05, L=7.5); o[k] = packe(v, verdeckung(v, eins(rest[k]) if k in rest else None, n=40, weit=.6, boden=False))
+    print('segel', lod, ' '.join('%s P %d D %d' % (k or 'rumpf', r['n'], r['t']) for k, r in o.items()), '%.1fs' % (time.time() - t), flush=True); return {(k + '@%d' % lod if lod else k): r for k, r in o.items()}
 def baue_kradrad(name, lod=0):
     import krad2 as K
     t = time.time(); q = {'kradv': K.rad_v, 'kradh': K.rad_h}[name](lod); v = einfach(q, {0: 18000, 1: 1500, 2: 340}[lod], {0: .0005, 1: .003, 2: .009}[lod], {0: .06, 1: .03, 2: .02}[lod], L=.62); r = packe(v, verdeckung(v, n=40, weit=.12, boden=False)); print('rad.' + name, lod, 'P', r['n'], 'D', r['t'], 'roh', len(q.T), '%.1fs' % (time.time() - t), flush=True); return r
@@ -58,6 +70,7 @@ if __name__ == '__main__':
         if n.startswith('rad.krad'): out[a] = baue_kradrad(n[4:], int(l or 0)); continue
         if n.startswith('rad.'): out[a] = baue_rad(n[4:], int(l or 0)); continue
         if n.startswith('in.'): out[a] = baue_teil(n[3:], int(l or 0)); continue
+        if n == 'segel': out.update({n + k: v for k, v in baue_segel(int(l or 0)).items()}); continue
         r, m = baue_krad(int(l or 0)) if n == 'libelle' else baue_boot(int(l or 0)) if n == 'moewe' else baue_heli(int(l or 0)) if n == 'kolibri' else baue(n, int(l or 0), bool(os.environ.get('ROH'))); mt[n] = m
         for k, v in r.items(): out[a + k] = v
     json.dump(out, open(sys.argv[1], 'w')); json.dump(mt, open(sys.argv[1] + '.meta', 'w'))

@@ -31,7 +31,7 @@ void main() { ivec2 c = ivec2( gl_FragCoord.xy ), q = c + ivec2( uSh ); vec2 p =
 		// Spritzwasser fällt neben dem Rumpf ein
 		float x0 = 1.12 + 0.17 * ( 1.4 - a.y ) * g, b = smoothstep( 0.34 + 0.05 * ( 1.4 - a.y ), 0.0, abs( ax - x0 - ( nz - 0.5 ) * 0.7 ) ) * smoothstep( 1.6, 0.3, a.y ) * smoothstep( -5.8, -3.2, a.y ); F += b * g * smoothstep( 0.4, 0.75, nz ) * 0.3; h += b * g * 0.0035;
 		// Bugwelle vor dem Gleiten
-		float m = sp * smoothstep( 9.0, 4.0, sp ) * 0.12, bw = smoothstep( 0.4, 0.0, abs( ax - 0.35 - 0.36 * ( 2.7 - a.y ) ) ) * smoothstep( 2.9, 2.2, a.y ) * smoothstep( -0.6, 1.2, a.y ); h += bw * m * 0.02; F += bw * m * smoothstep( 0.45, 0.7, nz ) * 0.12; }
+		float m = sp * smoothstep( 9.0, 4.0, sp ) * ( S.w < 1.0 ? 0.010 : 0.12 ), bw = smoothstep( 0.4, 0.0, abs( ax - 0.35 - 0.36 * ( 2.7 - a.y ) ) ) * smoothstep( 2.9, 2.2, a.y ) * smoothstep( -0.6, 1.2, a.y ); h += bw * m * 0.02; F += bw * m * smoothstep( 0.45, 0.7, nz ) * 0.12; }
 	for ( int i = 0; i < uNT; i ++ ) { vec4 T = uT[ i ]; vec2 a = p - T.xy; float z = dot( a, a ) / ( T.z * T.z ); if ( z > 4.0 ) continue; h += T.w * ( 1.0 - z ) * exp( - z * 1.6 ); F += uTf[ i ] * exp( - z * 1.8 ) * ( 0.3 + 1.4 * nz ); }
 	// Rotorabwind: drückt unter dem Rotor ein, treibt kurze Wellen und Schaumstreifen strahlenförmig nach außen
 	if ( uRa.z > 0.01 ) { vec2 a = p - uRa.xy; float r = length( a ), q = r / uRa.w; if ( q < 4.0 ) { float ri = smoothstep( 0.2, 0.95, q ) * smoothstep( 4.0, 1.15, q ) * uRa.z, an = atan( a.y, a.x ) * 0.3183099;
@@ -60,7 +60,7 @@ void main() { ivec2 c = ivec2( gl_FragCoord.xy ); vec4 s = A( c ); float l = A( 
     const ox = Math.round(focus.x / dx - N / 2), oz = Math.round(focus.z / dx - N / 2);
     for (let k = 1; k <= n; k++) {
       u.uSh.value.set(k === 1 && !this.neu ? ox - this.o[0] : 0, k === 1 && !this.neu ? oz - this.o[1] : 0); u.uO.value.set(ox, oz); u.uAb.value = this.neu ? 0 : 1; this.o = [ox, oz]; u.uZ.value = (u.uZ.value + HZ) % 400;
-      for (let i = 0; i < NB; i++) { const b = boote[i], L = u.uL.value[i]; if (!b) { L.w = 0; continue; } const a = this.alt.get(b.id) || b, t0 = (k - 1) / n, t1 = k / n, mix = (p, q, t) => p + (q - p) * t, P = (o, j, t) => { o[0].value[j].set(mix(a.x, b.x, t), mix(a.z, b.z, t), Math.sin(b.yaw), Math.cos(b.yaw)); o[1].value[j].set(mix(a.y, b.y, t), mix(a.l, b.l, t), mix(a.f, b.f, t), 1); }; const weit = Math.hypot(a.x - b.x, a.z - b.z) > 6; P([u.uPa, u.uLa], i, weit ? 1 : t0); P([u.uP, u.uL], i, t1); u.uS.value[i].set(b.sp, sstep(4.5, 11, b.sp), clamp(b.gas) * (b.sp < 12 ? 1 : 0.6), 1.15); }
+      for (let i = 0; i < NB; i++) { const b = boote[i], L = u.uL.value[i]; if (!b) { L.w = 0; continue; } const a = this.alt.get(b.id) || b, t0 = (k - 1) / n, t1 = k / n, mix = (p, q, t) => p + (q - p) * t, P = (o, j, t) => { o[0].value[j].set(mix(a.x, b.x, t), mix(a.z, b.z, t), Math.sin(b.yaw), Math.cos(b.yaw)); o[1].value[j].set(mix(a.y, b.y, t), mix(a.l, b.l, t), mix(a.f, b.f, t), 1); }; const weit = Math.hypot(a.x - b.x, a.z - b.z) > 6; P([u.uPa, u.uLa], i, weit ? 1 : t0); P([u.uP, u.uL], i, t1); u.uS.value[i].set(b.sp, sstep(4.5, 11, b.sp), clamp(b.gas) * (b.sp < 12 ? 1 : 0.6), b.segel ? 0.55 : 1.15); }
       const T = k === 1 ? this.warte.splice(0, NT) : []; u.uNT.value = T.length; T.forEach((q, i) => { u.uT.value[i].set(q[0], q[1], q[2], q[3]); u.uTf.value[i] = q[4]; });
       u.tA.value = this.a.texture; this.q.material = this.m; r.setRenderTarget(this.b); r.render(this.sc, this.cam); [this.a, this.b] = [this.b, this.a]; this.neu = false;
     }
