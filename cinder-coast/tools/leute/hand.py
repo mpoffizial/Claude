@@ -104,7 +104,7 @@ def relief(P, N, w, mk, res):
     hg, L = HG * mm, np.linalg.norm(FJ[3][0] - HG) * mm; ex = nrm(FJ[2][0] - FJ[5][0]); ex = nrm(ex - HR * (ex @ HR)); mitte = (FJ[2][0] + FJ[5][0]) / 2 * mm; x0 = (mitte - hg) @ ex; hx = (X - hg) @ ex; hy = (X - hg) @ HR; hd = (X - hg) @ HD; pal = -(N[mk] @ HD); fing = np.zeros(n)
     info = {}
     for f in range(1, 6):
-        wf = W3[:, [KI[f'f{f}{k}L'] for k in (1, 2, 3)]]; m = np.where(wf.sum(1) > .28)[0]; j = FJ[f] * mm; l = np.linalg.norm(np.diff(j, axis=0), axis=1); so = np.concatenate([[0], np.cumsum(l)]); Y = X[m]; fing[m] = np.maximum(fing[m], wf[m].sum(1))
+        wf = W3[:, [KI[f'f{f}{k}L'] for k in (1, 2, 3)]]; m = np.where(wf.sum(1) > .28)[0]; j = FJ[f] * mm; l = np.linalg.norm(np.diff(j, axis=0), axis=1); so = np.concatenate([[0], np.cumsum(l)]); Y = X[m]; fing = np.maximum(fing, wf.sum(1))
         # Lage längs s, quer x und nach oben y am nächsten Glied
         best = np.full(len(m), 1e9); s = np.zeros(len(m)); x = np.zeros(len(m)); y = np.zeros(len(m))
         for k in range(3):
@@ -158,7 +158,7 @@ def relief(P, N, w, mk, res):
         li = c + a1 * np.sin(la * f1 + ph) + rq[0] * .5; d = np.abs((th - li + np.pi) % (2 * np.pi) - np.pi) * 38; ader = np.maximum(ader, st * np.exp(-(d / 1.5) ** 2) * arm * ss(.05, .3, la + rq[0] * .3))
     # Handgelenk: Beugefurchen innen, feine Querfalten außen
     hin = W3[:, [KI['handL'], KI['foreTwL'], KI['foreL']]].sum(1)
-    for c, t in ((-2, .42), (5, .3), (-11, .16)): h += (rille(hy - c - .004 * u * u + rq[0] * 4 + rq[2] * 1.2, t, .55) * ss(.15, .6, pal) * hin * ss(34, 24, np.abs(hx))).astype(np.float32)
+    for c, t in ((-2, .26), (5, .18), (-11, .1)): h += (rille(hy - c - .004 * u * u + rq[0] * 4 + rq[2] * 1.2, t, .55) * ss(.15, .6, pal) * hin * ss(34, 24, np.abs(hx))).astype(np.float32)
     for i in range(16): c, w2, a0, l2 = r.uniform(-12, 7), r.uniform(-.12, .12), r.uniform(-22, 22), r.uniform(6, 15); h += (rille(hy - c - w2 * hx + rq[0] * 7 + rq[1] * 4 + rq[2] * 1.2, r.uniform(.04, .1), .45) * np.exp(-((hx - a0) / l2) ** 2) * ss(-.1, -.5, pal) * hin).astype(np.float32)
     # Handlinien (x −30 Kleinfingerseite … 30 Zeigefingerseite, y 0 Handgelenk … 1 Knöchel)
     B_ = 36.
