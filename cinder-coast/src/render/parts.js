@@ -1,7 +1,7 @@
 // Bauteile: Hunderttausende Quader, Zylinder und Kugeln als Instanzen in Zellen. Daraus bestehen Balkone, Laternen, Bänke, Kräne …
 // Jede Instanz: Ort + Drehung, Halbmaße + Neigung, Farbe, Oberfläche (Rauheit, Metall, Leuchten, Muster)
 import * as THREE from 'three';
-import { std, patch } from './mat.js';
+import { std, patch, U } from './mat.js';
 import { FL_GLSL, uFl } from './flaechen.js';
 export const PT = { plain: 0, bars: 1, glass: 2, louvre: 3, awning: 4, corr: 5, sign: 6, solar: 7, planks: 8, brick: 9, mesh: 10, hedge: 11, poster: 12, fan: 13, stone: 14, tiles: 15, parasol: 16, pool: 17, ladder: 18, grid: 19, bark: 20, net: 21, flower: 22, plaster: 23, erde: 24 };
 const _c = new THREE.Color(), RANGE = [900, 300, 110, 1e6, 3200], SIZE = [300, 150, 75, 1000, 400], gross = l => l === 0 || l > 2; // Klasse 4: Wahrzeichen, die man über die ganze Bucht sieht
@@ -14,7 +14,7 @@ export class Parts {
   w(lx, lz) { return [this.x + lx * this.c + lz * this.s, this.z - lx * this.s + lz * this.c]; }
   add(prim, lx, ly, lz, hx, hy, hz, col, o = {}) {
     const m = Math.max(hx, hy, hz) * (prim === 1 ? 1.2 : 1), l0 = this.force ?? o.l ?? (m > 2.4 ? 0 : m > 0.42 ? 1 : 2), l = this.fern && l0 === 0 ? 4 : l0, x = this.x + lx * this.c + lz * this.s, z = this.z - lx * this.s + lz * this.c, y = this.y + ly, S = SIZE[l], ci = Math.floor(x / S), cj = Math.floor(z / S), k = l + ':' + ci + ':' + cj;
-    let c = this.cells.get(k); if (!c) this.cells.set(k, c = new Cell(l, (ci + 0.5) * S, (cj + 0.5) * S)); const d = c.d[prim]; d.A.push(x, y, z, this.yaw + (o.yaw || 0)); d.B.push(hx, hy, hz, o.pitch || 0); _c.set(col ?? 0x888888); const g = v => Math.round(Math.sqrt(Math.min(1, v)) * 255); d.C.push(g(_c.r), g(_c.g), g(_c.b), Math.round((o.ao ?? 1) * 255)); d.D.push(Math.round((o.r ?? 0.75) * 255), Math.round((o.m ?? 0) * 255), o.sign ?? Math.round(o.on ? 128 + o.on * 127 : (o.e ?? 0) * 127), o.t ?? 0); c.y0 = Math.min(c.y0, y - m); c.y1 = Math.max(c.y1, y + m);
+    let c = this.cells.get(k); if (!c) this.cells.set(k, c = new Cell(l, (ci + 0.5) * S, (cj + 0.5) * S)); const d = c.d[prim]; d.A.push(x, y, z, this.yaw + (o.yaw || 0)); d.B.push(hx, hy, hz, (o.pitch || 0) + (o.fern ? 64 : 0)); _c.set(col ?? 0x888888); const g = v => Math.round(Math.sqrt(Math.min(1, v)) * 255); d.C.push(g(_c.r), g(_c.g), g(_c.b), Math.round((o.ao ?? 1) * 255)); d.D.push(Math.round((o.r ?? 0.75) * 255), Math.round((o.m ?? 0) * 255), o.sign ?? Math.round(o.on ? 128 + o.on * 127 : (o.e ?? 0) * 127), o.t ?? 0); c.y0 = Math.min(c.y0, y - m); c.y1 = Math.max(c.y1, y + m);
     if (this.rec) this.rec.parts.push({ c, prim, i: d.n }); d.n++; return this; }
   box(...a) { return this.add(0, ...a); }
   cyl(lx, ly, lz, r, hy, r2, col, o) { return this.add(1, lx, ly, lz, r, hy, r2, col, o); } // Mitte, Radius unten, halbe Höhe, Radius oben
@@ -35,19 +35,20 @@ export class Parts {
   clone(rec) { const G = new THREE.Group(); for (const i of rec.m || []) G.add(this.moebel.lose(i, rec)); [0, 1, 2].forEach(p => { const L = rec.parts.filter(q => q.prim === p); if (!L.length) return; const src = GEO[p], g = new THREE.InstancedBufferGeometry(); g.index = src.index; for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); const get = (n, s, T) => { const o = new T(L.length * s); L.forEach((q, i) => { const a = q.c.d[p].geo.attributes[n].array; for (let k = 0; k < s; k++) o[i * s + k] = n === 'iB' && q.sv && k < 3 ? q.sv[k] : a[q.i * s + k]; }); return o; }; const A = get('iA', 4, Float32Array); for (let i = 0; i < L.length; i++) { const x = A[i * 4] - rec.x, z = A[i * 4 + 2] - rec.z, c = Math.cos(rec.yaw), s = Math.sin(rec.yaw); A[i * 4] = x * c - z * s; A[i * 4 + 1] -= rec.y; A[i * 4 + 2] = x * s + z * c; A[i * 4 + 3] -= rec.yaw; } g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(get('iB', 4, Float32Array), 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(get('iC', 4, Uint8Array), 4, true)); g.setAttribute('iD', new THREE.InstancedBufferAttribute(get('iD', 4, Uint8Array), 4)); g.instanceCount = L.length; const m = new THREE.Mesh(g, this.mat[p]); m.customDepthMaterial = this.dep[p]; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; G.add(m); }); return G; }
 }
 // weiche Kanten für Gitter, wenn Mehrfachabtastung aktiv ist
-export function partA2C(P, on) { for (const m of P.mat || []) { if (!!m.alphaToCoverage === on) continue; m.alphaToCoverage = on; m.defines = { ...(m.defines || {}) }; if (on) m.defines.CC_A2C = 1; else delete m.defines.CC_A2C; m.needsUpdate = true; } }
+export function partA2C(P, on) { for (const m of [...(P.mat || []), ...(P.moebel?.mat ? [P.moebel.mat] : [])]) { if (!!m.alphaToCoverage === on) continue; m.alphaToCoverage = on; m.defines = { ...(m.defines || {}) }; if (on) m.defines.CC_A2C = 1; else delete m.defines.CC_A2C; m.needsUpdate = true; } }
 export const uAtlas = { tSign: { value: null }, tPost: { value: null } };
 const VP = 'attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD;';
-const ROT = 'float cy = cos( iA.w ), sy = sin( iA.w ), cp = cos( iB.w ), sp = sin( iB.w );';
+// fern: Quader, der nur jenseits von uNah gezeichnet wird; näher stehen an seiner Stelle modellierte Hausteile (moebel.js)
+const ROT = 'float fe = step( 32.0, iB.w ), nk = iB.w - 64.0 * fe, cy = cos( iA.w ), sy = sin( iA.w ), cp = cos( nk ), sp = sin( nk );';
 // Seile und Stangen werden nie dünner als ein halber Bildpunkt gezeichnet, dafür durchsichtiger: vFd ist die echte Deckung
 const DICK = 'vec3 hB = max( iB.xyz, vec3( length( iA.xyz - cameraPosition ) * uPx ) ); vFd = min( min( iB.x / hB.x, iB.y / hB.y ), iB.z / hB.z );';
 const TR = p => p === 1 ? 'vec3 q = position; float rr = mix( iB.x, iB.z, q.y * 0.5 + 0.5 ); q = vec3( q.x * rr, q.y * iB.y, q.z * rr );' : 'vec3 q = position * iB.xyz;';
-const OUT = 'transformed = vec3( q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp ); transformed = iA.xyz + vec3( transformed.x * cy + transformed.z * sy, transformed.y, - transformed.x * sy + transformed.z * cy );';
-function partDepth() { return [0, 1, 2].map(p => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', `vec3 transformed; { ${ROT} ${TR(p)} ${OUT} }`); }; m.customProgramCacheKey = () => 'partd' + p; return m; }); }
+const OUT = 'transformed = vec3( q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp ); transformed = iA.xyz + vec3( transformed.x * cy + transformed.z * sy, transformed.y, - transformed.x * sy + transformed.z * cy ); if ( fe > 0.5 && distance( iA.xyz, uAuge.xyz ) * uAuge.w < uNah ) transformed = iA.xyz;';
+function partDepth() { return [0, 1, 2].map(p => { const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = s => { s.uniforms.uAuge = U.uAuge; s.uniforms.uNah = U.uNah; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uAuge; uniform float uNah;\n' + VP).replace('#include <begin_vertex>', `vec3 transformed; { ${ROT} ${TR(p)} ${OUT} }`); }; m.customProgramCacheKey = () => 'partd' + p; return m; }); }
 export function partMaterial() {
   return [0, 1, 2].map(p => std({ roughness: 0.7 }, {
     key: 'part' + p, wet: true, uniforms: { ...uAtlas, ...uFl },
-    vPars: VP + 'varying vec3 vLP; flat varying vec3 vHS; varying vec3 vLN; varying vec4 vC; flat varying vec4 vD; flat varying vec4 vRo; flat varying vec2 vOf; flat varying float vFd; uniform float uPx;',
+    vPars: VP + 'varying vec3 vLP; flat varying vec3 vHS; varying vec3 vLN; varying vec4 vC; flat varying vec4 vD; flat varying vec4 vRo; flat varying vec2 vOf; flat varying float vFd; uniform float uPx; uniform vec4 uAuge; uniform float uNah;',
     vNormal: `${ROT} vec3 ln = normal; ${p === 1 ? 'if ( abs( ln.y ) < 0.5 ) ln = normalize( vec3( ln.x, ( iB.x - iB.z ) / max( 2.0 * iB.y, 0.01 ), ln.z ) );' : p === 2 ? 'ln = normalize( ln / max( iB.xyz, vec3( 0.001 ) ) );' : ''} vLN = ln; vec3 on1 = vec3( ln.x, ln.y * cp - ln.z * sp, ln.y * sp + ln.z * cp ); objectNormal = vec3( on1.x * cy + on1.z * sy, on1.y, - on1.x * sy + on1.z * cy );`,
     vMain: `${DICK} ${TR(p).replaceAll('iB', 'hB')} vLP = q; vHS = hB; vC = iC; vD = iD; vRo = vec4( cy, sy, cp, sp ); vOf = fract( vec2( iA.x + iA.y * 0.71, iA.z + iA.y * 1.13 ) * 0.379 ); ${OUT}`,
     fPars: FL_GLSL + /* glsl */`varying vec3 vLP; flat varying vec3 vHS; varying vec3 vLN; varying vec4 vC; flat varying vec4 vD; flat varying vec4 vRo; flat varying vec2 vOf; flat varying float vFd; uniform sampler2D tSign, tPost; vec3 pN; float pAl = 1.0; vec3 pEm = vec3( 0.0 ); float pR, pMe, pF0 = 0.04; vec3 pTA, pTB; float pTr = 0.0;

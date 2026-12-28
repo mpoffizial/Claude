@@ -5,12 +5,15 @@ import numpy as np, netz
 from netz import Netz, eins, dreh, zug, rohr, recht, kreis, kugel, drehung, rundweg, norm, richtig, einfach, packe, verdeckung
 netz.GEWICHT[:] = 1.0
 # lack/lack2: gestrichenes Blech in den Farben der Instanz; G = (Kante abgestoßen, Zufall). holz: G = (Faserrichtung x/y/z = 0/.5/1, Zufall). schild/plakat/papier: G = Bildkoordinate
-NAMEN = 'lack lack2 guss zink edel alu holz holzlack beton stein gummi kunst kunst2 schwarz glas milch led chrom schild plakat stoff geflecht seil erde schirm rot gelb gruen reflex karton obst papier dose weiss eis kreide basalt lochblech tafel flasche solar schild2 plakat2 well inselblau plan aufschrift ton'.split()
+NAMEN = 'lack lack2 guss zink edel alu holz holzlack beton stein gummi kunst kunst2 schwarz glas milch led chrom schild plakat stoff geflecht seil erde schirm rot gelb gruen reflex karton obst papier dose weiss eis kreide basalt lochblech tafel flasche solar schild2 plakat2 well inselblau plan aufschrift ton haust putz gitter wtuch streif lamelle mauer glasm scheibe'.split()
 class Mo: pass
 for i, k in enumerate(NAMEN): setattr(Mo, k, i)
 X, Y, Z = 0.0, 0.5, 1.0
+# haust: Werkstein in Farbe 1; putz: Wandputz in Farbe 1; mauer: Ziegel; gitter: Stäbe als Muster (fern); wtuch/streif: Wäsche und Markisenstoff mit G.x = Beweglichkeit im Wind; lamelle: Klappladenfeld (fern); glasm: getönte Scheibe
 class Bau: # sammelt Teile; L = Detailstufe 0 (nah), 1 (mittel), 2 (fern)
-    def __init__(s, L=0, saat=1): s.L = L; s.t = []; s.R = np.random.default_rng(saat); s.M = np.eye(3); s.o = np.zeros(3); s.boden = True
+    def __init__(s, L=0, saat=1): s.L = L; s.t = []; s.R = np.random.default_rng(saat); s.M = np.eye(3); s.o = np.zeros(3); s.boden = True; s.wand = False; s.s = None
+    # Hausteil an der Wand z = 0, im Spiel dehnbar: halbe Nennbreite hx (dehnt innen bis ax; negativ: bis zur doppelten Breite), Höhe H (zwischen y0 und y1), Tiefe D (zwischen z0 und z1)
+    def bauteil(s, hx, ax, H=1., y0=0., y1=1., D=1., z0=0., z1=1., wand=True): s.s = [hx, ax, H, y0, y1, D, z0, z1]; s.boden = False; s.wand = wand; return s
     # Lage für folgende Teile
     def lage(s, o=(0, 0, 0), M=None): s.o = np.asarray(o, float); s.M = np.eye(3) if M is None else np.asarray(M, float); return s
     def dazu(s, q, g=None):
