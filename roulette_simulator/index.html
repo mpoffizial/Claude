@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roulette-Simulator mit Spielgeld</title>
+<meta name="claude:search" content="Ein Roulette-Simulator mit Spielgeld. Das animierte Rad ist in 5 oder 6 Teile geteilt, ein Bot schätzt für jeden Teil die Wahrscheinlichkeit, und man setzt Chips darauf. Dazu ein Schnelldurchlauf mit bis zu 10.000 Spins, eine Gewinnkurve und Regler für Wettschluss, Video-Verzögerung und Streuung. Weinroter Spieltisch mit großem Kessel. Auch: Roulette-Bot-Test, roulette simulator, wheel prediction demo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --felt:light-dark(#7d1733,#3b0a19);--lit:light-dark(#96243f,#561429);--on2:light-dark(#f0cfd8,#e3bfc9);--bot:#7cc0ff;
+  --bg:light-dark(#fff,#1b1114);--tint:light-dark(#fbf2f4,#26171b);--ink:light-dark(#1d1216,#f5eef0);--ink2:light-dark(#63585c,#b3a7ab);
+  --line:light-dark(#eadfe2,#3a2b30);--axis:light-dark(#bfb1b5,#5d4a50);
+  --blue:light-dark(#257de0,#338ced);--red:light-dark(#dc3c3d,#eb6263);--grey:light-dark(#7a7074,#a3989c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5vw,50px)}h2{font-size:clamp(30px,3.6vw,40px)}h3{font-size:24px}
+p{margin:0;max-width:68ch}ul,ol{margin:0;padding:0;list-style:none}fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;font-size:15px}
+button,input{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--bot);outline-offset:2px}.plain :focus-visible{outline-color:var(--blue)}
+.band{padding:clamp(24px,3.6vw,52px) max(16px,4vw)}.in{max-width:1240px;margin:auto}
+
+/* Spieltisch */
+.felt{background:radial-gradient(90% 60% at 28% 42%,var(--lit),var(--felt) 72%);color:#fff}
+.top{display:grid;gap:8px clamp(20px,3vw,44px);align-items:center}.top p{color:var(--on2)}
+.game{display:grid;grid-template-columns:minmax(0,1fr);gap:18px clamp(20px,3vw,44px);margin-top:18px;align-items:start;grid-template-areas:"wheel" "talk" "cond" "parts" "play" "when"}
+#wheel{grid-area:wheel;display:block;width:100%;max-width:clamp(300px,100vh - 190px,600px);aspect-ratio:1;margin:auto}
+.talk{grid-area:talk}.cond{grid-area:cond}#parts{grid-area:parts}.play{grid-area:play}.when{grid-area:when}
+.time{position:relative;display:flex;gap:2px;height:12px;margin-top:6px}
+.time i,.key i{border-radius:3px}.d{background:#d99bab}.m{background:var(--bot)}.s{background:#fff}.z{background:#0006}
+.time i{flex:0 0 auto}
+#head{position:absolute;top:-5px;width:4px;height:22px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px var(--felt)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:15px;color:var(--on2)}
+.key i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}.key b{color:#fff}
+.seg div{display:flex;gap:2px;margin-top:6px;background:#0004;border-radius:10px;padding:3px}
+.seg label{position:relative;flex:1 1 auto;display:grid;place-items:center;min-height:44px;padding:4px 10px;border-radius:8px;font-weight:600;text-align:center;line-height:1.15;cursor:pointer}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg label:has(:checked){background:#fff;color:#5d1026}.seg label:has(:focus-visible){outline:3px solid var(--bot);outline-offset:1px}
+.seg:disabled{opacity:.55}.seg:disabled *{cursor:default}
+#presetText{color:var(--on2);font-size:15px;margin-top:8px}
+#say{min-height:108px}#say strong{display:block;font:700 27px/1.1 "Barlow Condensed",Barlow,sans-serif}#say span{display:block;margin-top:4px;color:var(--on2)}
+.part{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px 10px;width:100%;padding:6px 10px;margin-bottom:4px;border:2px solid transparent;border-radius:10px;background:#ffffff14;text-align:left}
+.part:not(:disabled):hover{background:#ffffff2b}.part.pick{border-color:#fff}.part.won{background:#fff;color:#3b0a19}
+.part strong{font:700 21px/1 "Barlow Condensed",Barlow,sans-serif;min-width:54px;text-align:right}
+.nums{display:flex;gap:2px}.nums i{flex:1 1 0;max-width:26px}
+.nums i,#log i{font:600 14px/20px "Barlow Condensed",Barlow,sans-serif;text-align:center;border-radius:4px;color:#fff;background:#17131a}
+i.r{background:#c3202f!important}i.g{background:#0d7a45!important}
+.bar{grid-column:1/-1;position:relative;height:7px;border-radius:4px;background:#0005}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:0 4px 4px 0;background:var(--bot);transition:width .3s}.won .bar{background:#3b0a1926}.won .bar i{background:#257de0}
+.bar u{position:absolute;top:-3px;width:2px;height:13px;margin-left:-1px;background:currentColor}
+.cash{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end}
+.cash p{font-size:15px;font-weight:600}.cash output{display:block;font:700 36px/44px "Barlow Condensed",Barlow,sans-serif}.cash .seg{flex:1 1 auto}
+.go{width:100%;min-height:54px;margin-top:10px;border:0;border-radius:12px;background:#fff;color:#5d1026;font-weight:700;font-size:19px}
+.go:disabled{background:#ffffff40;color:#fff}
+.past{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-top:10px;font-size:15px;color:var(--on2)}
+#log{display:flex;gap:4px}#log:empty{display:none}#log i{display:block;width:26px;line-height:24px}#log .hit{outline:2px solid #fff;outline-offset:-1px}
+.link{min-height:44px;padding:0 2px;border:0;background:none;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+
+/* Auswertung */
+.plain .seg div{display:inline-flex;background:var(--tint);border:1px solid var(--line)}.plain .seg label{padding-inline:18px}.plain .seg label:has(:checked){background:var(--ink);color:var(--bg)}
+.sub{color:var(--ink2);margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin:18px 0 20px}
+.btn{min-height:50px;padding:0 20px;border:2px solid var(--ink);border-radius:10px;background:none;font-weight:700}.btn:hover{background:var(--ink);color:var(--bg)}
+.two{display:grid;gap:26px clamp(24px,4vw,56px);align-items:start}
+figure{margin:0;position:relative}#chart{display:block;width:100%;height:320px;touch-action:pan-y}
+#chart text{font:500 13px Barlow,system-ui,sans-serif;fill:var(--ink2);font-variant-numeric:tabular-nums}#chart .end{font-weight:700;fill:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--ink2);margin-bottom:6px}.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:7px;vertical-align:4px}
+.tip{position:absolute;top:34px;padding:8px 12px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.45;pointer-events:none;white-space:nowrap}.tip b{font-weight:700}.tip i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:7px;vertical-align:4px}
+table{border-collapse:collapse;width:100%}th,td{padding:9px 0 9px 12px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}th:first-child{text-align:left;padding-left:0;font-weight:500}thead th{color:var(--ink2);font-weight:600;font-size:15px}#sum td{font-weight:700;font-size:18px;white-space:nowrap}
+.note{margin-top:14px;color:var(--ink2)}
+details{margin-top:18px}summary{min-height:44px;display:inline-flex;align-items:center;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.scroll{overflow-x:auto}
+
+/* Bedingungen */
+.tint{background:var(--tint)}
+.bars{margin-top:20px}.b{padding:7px 0}.b span{display:block;font-weight:600}.b.own span::after{content:" (deine Einstellung)";font-weight:400;color:var(--ink2)}
+.t{position:relative;height:26px;margin-top:3px}.t i{position:absolute;top:3px;height:20px}.t i.up{background:var(--blue);border-radius:0 4px 4px 0}.t i.dn{background:var(--red);border-radius:4px 0 0 4px}.t u{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--axis)}.t b{position:absolute;line-height:26px;white-space:nowrap}
+.sl{display:grid;gap:14px 28px;margin-top:16px}.sl .chk{grid-column:1/-1}.sl label{display:grid;align-content:end;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;font-weight:500}.sl output{font-weight:700;white-space:nowrap}
+input[type=range]{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--blue);cursor:pointer}
+.chk{display:flex!important;align-items:center;gap:12px;min-height:44px;cursor:pointer}.chk input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--blue)}.felt .chk{font-size:15px;color:var(--on2);gap:8px}.felt .chk input{width:18px;height:18px}
+
+/* Erklärung */
+.how{display:grid;gap:22px clamp(24px,4vw,56px);margin-top:20px}.how h3{margin-bottom:6px}.how p{color:var(--on2)}.felt a{color:#fff}
+.limits{margin-top:28px;padding-top:22px;border-top:1px solid #ffffff40}.limits{display:grid;gap:12px clamp(24px,4vw,56px)}
+@media(min-width:680px){.game{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr auto 1fr;grid-template-areas:"wheel cond" "wheel talk" "when parts" "play parts"}.how{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.two.even{grid-template-columns:repeat(2,minmax(0,1fr))}.limits{grid-template-columns:repeat(3,minmax(0,1fr))}.sl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1000px){.game,.top{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.game{grid-template-rows:auto;grid-template-areas:"wheel cond" "wheel talk" "wheel parts" "when play"}#say{min-height:84px}.how{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="band felt"><div class="in">
+  <div class="top">
+    <h1>Trifft der Bot?</h1>
+    <p>Der Bot schätzt, in welchem Teil des Rades der Ball landet. Im Labor klappt das etwas besser als Raten, an Online-Tischen meist nicht.</p>
+  </div>
+  <div class="game">
+    <canvas id="wheel" role="img" aria-label="Roulette-Rad"></canvas>
+    <div class="talk">
+      <div id="say" aria-live="polite"><strong>Der Bot übt gerade</strong><span>Er wirft 20.000 Bälle zum Lernen.</span></div>
+      <button class="go" id="go" disabled>Ball einwerfen</button>
+    </div>
+    <div class="cond">
+      <fieldset class="seg" id="presets"><legend>Bedingung</legend><div></div></fieldset>
+      <p id="presetText"></p>
+    </div>
+    <div id="parts"></div>
+    <div class="play">
+      <div class="cash">
+        <p>Guthaben<output id="money">1.000</output></p>
+        <fieldset class="seg" id="stakes"><legend>Chips pro Zahl</legend><div></div></fieldset>
+        <fieldset class="seg" id="counts"><legend>Radteile</legend><div></div></fieldset>
+      </div>
+      <div class="past"><ol id="log" aria-label="Letzte Zahlen"></ol><span id="own"></span><button class="link" id="reset">Neu anfangen</button></div>
+    </div>
+    <div class="when">
+      <div class="time" aria-hidden="true"><i class="d"></i><i class="m"></i><i class="s"></i><i class="z"></i><u id="head"></u></div>
+      <ul class="key" id="key"></ul>
+      <label class="chk"><input type="checkbox" id="real">Echtzeit statt Zeitraffer (3-mal schneller)</label>
+    </div>
+  </div>
+</div></header>
+
+<section class="band plain"><div class="in">
+  <h2 id="evalTitle">Auswertung wird berechnet</h2>
+  <p class="sub" id="evalSub"></p>
+  <div class="row">
+    <fieldset class="seg" id="spins"><legend>Spins am Stück</legend><div></div></fieldset>
+    <button class="btn" id="again">Noch einmal durchrechnen</button>
+  </div>
+  <div class="two">
+    <figure>
+      <figcaption class="legend"><span><i style="background:var(--blue)"></i>Bot</span><span><i style="background:var(--grey)"></i>Raten</span><span><i style="background:var(--blue);opacity:.25;height:12px;vertical-align:0"></i>Hier landen 9 von 10 Bot-Spielern</span></figcaption>
+      <svg id="chart" role="img" tabindex="0" aria-label="Gewinn und Verlust über die Spins"></svg>
+      <div class="tip" id="tip" hidden></div>
+    </figure>
+    <div>
+      <table id="sum"><thead><tr><th></th><th>Bot</th><th>Raten</th></tr></thead><tbody></tbody></table>
+      <p class="note" id="luck"></p>
+    </div>
+  </div>
+  <details><summary>Zahlen zur Kurve als Tabelle</summary><div class="scroll"><table id="steps"></table></div></details>
+</div></section>
+
+<section class="band plain tint"><div class="in">
+  <h2>Online bleibt vom Vorteil wenig übrig</h2>
+  <p class="sub">Gewinn oder Verlust pro 100 eingesetzte Chips auf lange Sicht, wenn du immer dem Bot folgst. Die Physik ist überall gleich, nur das Timing und der Kessel ändern sich.</p>
+  <div class="two even">
+    <div class="bars" id="bars"></div>
+    <div>
+      <h3>Selbst ausprobieren</h3>
+      <div class="sl" id="sliders"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band felt"><div class="in">
+  <h2>So rechnet der Simulator</h2>
+  <div class="how">
+    <div><h3>Einwurf</h3><p>Der Ball startet mit etwa 2 Runden pro Sekunde, wird durch Reibung langsamer und fällt nach rund 20 Sekunden vom Rand.</p></div>
+    <div><h3>Messen</h3><p>Der Bot sieht nur das Video bis zum Wettschluss, abzüglich Verzögerung und Zeit zum Setzen. Daraus schätzt er Tempo und Fallpunkt.</p></div>
+    <div><h3>Prozente</h3><p>Vorher übt er an 20.000 Würfen. So weiß er, wie oft er wie weit danebenliegt, und rechnet das in Prozente um.</p></div>
+    <div><h3>Zufall</h3><p>Nach dem Aufprall springt der Ball weiter. In zwei von drei Fällen landet er höchstens 8 Fächer neben dem erwarteten Platz.</p></div>
+  </div>
+  <div class="limits">
+    <p><b>Alle Werte sind Annahmen, an keinem echten Tisch gemessen.</b> Reibung und Streuung sind so gewählt, dass der Bot im Labor auf knapp 20&nbsp;% Gewinn kommt. Eine <a href="https://arxiv.org/abs/1204.6412">Studie von 2012</a> nennt für ihr Verfahren mindestens 18&nbsp;%, getestet mit <a href="https://www.nbcnews.com/id/wbna49220189">nur 22 Würfen</a>.</p>
+    <p>Der kleine Vorteil am späten Online-Tisch ist wackelig: Schwankt die Reibung um 3 statt 2&nbsp;%, ist er weg. Kessel, die ihr Tempo zufällig ändern, <a href="https://www.cammegh.com/our-products/roulette-wheels/mercury-360-rrs/">gibt es zu kaufen</a>. Der Hersteller wirbt damit, dass Online-Casinos so auch nach dem Einwurf noch Wetten annehmen können.</p>
+    <p>Hier läuft alles mit Spielgeld. Die Seite liest keine echten Tische aus.</p>
+  </div>
+</div></section>
+
+<script>
+/* Simulation core: ball, rotor, video, prediction. Angles in rad, positions in pockets (0 to 37). */
+const Model = (() => {
+  const P = 37, TAU = Math.PI * 2, F = TAU / P;
+  const WC = Math.sqrt(9.81 * Math.tan(14 * Math.PI / 180) / 0.42);    // speed at which the ball leaves the rim
+  const K0 = Math.SQRT2 / WC;
+  // Deceleration = a*w^2 + b, scaled so that a throw at 2 rev/s stays on the rim for 20 s.
+  const A = (Math.atan(K0 * 2 * TAU) - Math.atan(K0 * WC)) / (20 * WC * Math.SQRT1_2), B = A * WC * WC / 2;
+  const DROP = 30;                                                      // pockets crossed between rim and final pocket
+  const WHEEL = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+  const RED = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+  const mod = (x, n) => ((x % n) + n) % n;
+
+  function rng(seed) {                                                  // mulberry32 + Box-Muller
+    let s = seed >>> 0, spare = null;
+    const u = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const n = () => {
+      if (spare !== null) { const r = spare; spare = null; return r; }
+      const r = Math.sqrt(-2 * Math.log(1 - u())), w = TAU * u();
+      spare = r * Math.sin(w); return r * Math.cos(w);
+    };
+    return { u, n };
+  }
+
+  function track(w0, a, b) {                                            // closed-form run along the rim
+    const s = Math.sqrt(a * b), k = Math.sqrt(a / b), p0 = Math.atan(w0 * k), lc = Math.log(Math.cos(p0));
+    return { fall: (p0 - Math.atan(k * WC)) / s, angle: t => (Math.log(Math.cos(p0 - s * t)) - lc) / a };
+  }
+
+  const viewTime = c => Math.max(0, c.close - c.delay - c.react);       // seconds of video the bot can use
+
+  function estimate(c, z, real, rot) {                                  // bot: least-squares fit to noisy frames
+    const T = viewTime(c); if (T < 0.3) return null;
+    const frames = Math.max(3, Math.floor(T * 25)), m = Math.min(frames, 14), sig = c.noise * F, sb = sig * Math.sqrt(m / frames);
+    const t = [], o = [];
+    for (let j = 0; j < m; j++) { t[j] = (j + .5) * T / m; o[j] = real.angle(t[j]) + sb * z.n(); }
+    const s = Math.sqrt(A * B), k = Math.sqrt(A / B); let w = 2 * TAU, th = 0;
+    for (let it = 0; it < 7; it++) {
+      const p0 = Math.atan(w * k), lc = Math.log(Math.cos(p0)), tp = Math.tan(p0), d = k / (1 + k * k * w * w) / A;
+      let sj = 0, sr = 0; const J = [], r = [];
+      for (let j = 0; j < m; j++) {
+        const p = p0 - s * t[j]; J[j] = (tp - Math.tan(p)) * d; r[j] = o[j] - (Math.log(Math.cos(p)) - lc) / A;
+        sj += J[j]; sr += r[j];
+      }
+      sj /= m; sr /= m; let num = 0, den = 0;
+      for (let j = 0; j < m; j++) { num += (J[j] - sj) * (r[j] - sr); den += (J[j] - sj) ** 2; }
+      const dw = num / den; w = Math.min(6 * TAU, Math.max(WC * 1.05, w + dw)); th = sr - dw * sj;
+      if (Math.abs(dw) < 1e-6) break;
+    }
+    const b = track(w, A, B), mid = rot * T / 2 + sig / Math.sqrt(frames) * z.n(), speed = rot + sig * Math.sqrt(12 / frames) / T * z.n();
+    return (b.angle(b.fall) + th + mid + speed * (b.fall - T / 2)) / F + DROP;
+  }
+
+  function throwBall(c, z) {
+    const w0 = (2 + .15 * z.n()) * TAU, a = A * (1 + c.friction / 100 * z.n()), b = B * (1 + c.friction / 100 * z.n());
+    const rot = (.3 + .2 * z.u()) * TAU, rot2 = rot + (c.guard ? .03 * TAU * z.n() : 0), start = z.u() * P;
+    const tr = track(w0, a, b), tf = tr.fall, rotor = t => rot * Math.min(t, c.close) + rot2 * Math.max(0, t - c.close);
+    const rim = start + (tr.angle(tf) + rotor(tf)) / F;                 // pocket below the ball when it leaves the rim
+    const end = rim + DROP + c.scatter * z.n(), g = estimate(c, z, tr, rot);
+    return { track: tr, rotor, rot2, tf, start, rim, end, pocket: Math.floor(mod(end, P)), guess: g === null ? null : mod(start + g, P) };
+  }
+
+  /* Practice: how far off is the bot? Error distribution as a Fourier series, terms that look like noise are dropped. */
+  function* train(c, n = 20000, seed = 1) {
+    const z = rng(seed), H = 8, C = new Float64Array(H), S = new Float64Array(H), series = [];
+    if (viewTime(c) >= 0.3) {
+      for (let i = 0; i < n; i++) {
+        const w = throwBall(c, z), e = (w.end - w.guess) * F;
+        for (let h = 0; h < H; h++) { C[h] += Math.cos((h + 1) * e); S[h] += Math.sin((h + 1) * e); }
+        if (i % 500 === 499) yield (i + 1) / n;
+      }
+      for (let h = 0; h < H; h++) { const x = C[h] / n, y = S[h] / n; if (n * (x * x + y * y) < 9) break; series.push([x, y]); }
+    }
+    return series;
+  }
+
+  const makeParts = n => (n === 5 ? [7, 8, 7, 8, 7] : [7, 6, 6, 6, 6, 6]).reduce((l, size) => {
+    const from = l.length ? l.at(-1).from + l.at(-1).size : -3;         // part 1 is centred on zero
+    l.push({ from, size, nums: Array.from({ length: size }, (_, i) => WHEEL[mod(from + i, P)]) }); return l;
+  }, []);
+  const inPart = (pocket, p) => mod(pocket - p.from, P) < p.size;
+
+  function chances(guess, series, parts) {                              // probability per part
+    const p = parts.map(t => {
+      let v = t.size / P;
+      if (guess !== null) series.forEach(([x, y], i) => {
+        const h = (i + 1) * F, l = (t.from - guess) * h, u = l + t.size * h;
+        v += 2 / P * (x * (Math.sin(u) - Math.sin(l)) - y * (Math.cos(u) - Math.cos(l))) / h;
+      });
+      return Math.max(0, v);
+    }), s = p.reduce((a, b) => a + b, 0);
+    return p.map(v => v / s);
+  }
+  const value = (p, t) => p * 36 / t.size;                              // chips returned per chip staked
+  function best(p, parts) { let b = 0; parts.forEach((t, i) => { if (value(p[i], t) > value(p[b], parts[b]) + 1e-9) b = i; }); return b; }
+
+  function plan(series, parts, n = 740) {                               // best part for every possible guess: [chance, size]
+    return Array.from({ length: n }, (_, i) => {
+      if (!series.length) { const t = parts[i % parts.length]; return [t.size / P, t.size]; }
+      const p = chances(i / n * P, series, parts), b = best(p, parts); return [p[b], parts[b].size];
+    });
+  }
+  const edge = pl => 100 * (pl.reduce((s, x) => s + x[0] * 36, 0) / pl.reduce((s, x) => s + x[1], 0) - 1);  // long-run result per 100 chips
+  return { P, TAU, F, WC, A, B, WHEEL, RED, mod, rng, track, viewTime, throwBall, train, makeParts, inPart, chances, value, best, plan, edge };
+})();
+if (typeof module !== 'undefined') module.exports = Model;
+</script>
+<script>
+{
+const $ = id => document.getElementById(id), M = Model, { P, F, TAU } = M;
+const fmt = (x, d = 0) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const signed = (x, d = 0) => { const s = fmt(Math.abs(x), d); return (/[1-9]/.test(s) ? (x > 0 ? '+' : '−') : '') + s; };
+const pct = (x, d = 0) => fmt(x * 100, d) + '\u00a0%';
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const colour = n => n === 0 ? 'g' : M.RED.has(n) ? 'r' : 'k', colourName = { g: 'grün', r: 'rot', k: 'schwarz' };
+
+const PHYS = { noise: 1, friction: 2, scatter: 8 };
+const PRESETS = {
+  lab: { name: 'Labor', cfg: { ...PHYS, close: 16, delay: 0, react: 1, guard: false }, text: 'Der Idealfall: Kamera direkt am Rad, Wetten lange offen.' },
+  late: { name: 'Online, spät', cfg: { ...PHYS, close: 10, delay: 2, react: 2, guard: true }, text: 'Video verspätet, Kessel ändert zufällig sein Tempo.' },
+  early: { name: 'Online, früh', cfg: { ...PHYS, close: 4, delay: 2, react: 2, guard: false }, text: 'Verzögerung und Setzen brauchen die ganze Zeit auf.' },
+};
+const COMPARE = [['Labor', PRESETS.lab.cfg], ['Online spät, normaler Kessel', { ...PRESETS.late.cfg, guard: false }], ['Online spät, Kessel mit Schutz', PRESETS.late.cfg], ['Online früh', PRESETS.early.cfg]];
+const SLIDERS = [
+  ['close', 'Wettschluss nach dem Einwurf', 0, 16, 1, 's'], ['delay', 'Video-Verzögerung', 0, 5, .5, 's'], ['react', 'Zeit zum Rechnen und Setzen', 0, 5, .5, 's'],
+  ['noise', 'Messfehler pro Videobild', .2, 3, .2, 'Fächer'], ['friction', 'Reibung schwankt um', 0, 5, .5, '%'], ['scatter', 'Ball springt nach dem Aufprall um', 2, 14, 1, 'Fächer'],
+];
+
+let S = { preset: 'lab', cfg: { ...PRESETS.lab.cfg }, n: 6, stake: 5, money: 1000, log: [], bets: 0, hits: 0, spins: 1000, real: false };
+let parts = M.makeParts(6), series = [], phase = 'idle', shot = null, probs = null, lead = null, pick = null, t = 0, rho = -1.2, spinDown = 0, D = 1, path = 0;
+const dice = M.rng((Math.random() * 2 ** 32) >>> 0);
+const save = () => { try { localStorage.setItem('roulette-sim', JSON.stringify(S)); } catch {} };
+
+/* ---------- practice runs, cached per setting ---------- */
+const cache = new Map();
+function learn(c) {
+  const k = SLIDERS.map(s => c[s[0]]).join() + c.guard;
+  if (!cache.has(k)) cache.set(k, (async () => {
+    const g = M.train(c); let r, t0 = performance.now();
+    while (!(r = g.next()).done) if (performance.now() - t0 > 14) { await new Promise(f => setTimeout(f)); t0 = performance.now(); }
+    return r.value;
+  })());
+  return cache.get(k);
+}
+
+/* ---------- wheel ---------- */
+const cv = $('wheel'), g = cv.getContext('2d'); let size = 0, R = 0, dpr = 1, bowl = null, rotor = null;
+const ring = (x, a, b, fill) => { x.beginPath(); x.arc(0, 0, b * R, 0, TAU); x.arc(0, 0, a * R, 0, TAU, true); x.fillStyle = fill; x.fill(); };
+const shine = (x, r, ...c) => { const l = x.createLinearGradient(-r * R * .7, -r * R * .7, r * R * .7, r * R * .7); c.forEach((s, i) => l.addColorStop(i / (c.length - 1), s)); return l; };
+const slice = (x, a, b, r1, r2) => { x.beginPath(); x.arc(0, 0, r2 * R, a, b); x.arc(0, 0, r1 * R, b, a, true); x.closePath(); };
+const layer = draw => { const c = document.createElement('canvas'); c.width = c.height = cv.width; const x = c.getContext('2d'); x.scale(dpr, dpr); x.translate(R, R); draw(x); return c; };
+function drawBowl(x) {
+  x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = .05 * R * dpr; x.shadowOffsetY = .018 * R * dpr; ring(x, 0, .955, '#1c0f0c'); x.restore();
+  ring(x, .9, .955, shine(x, .955, '#8a5a48', '#40231c', '#1d0f0c')); ring(x, .912, .92, shine(x, .92, '#fff', '#a8a2a0', '#5b5553'));
+  ring(x, .79, .905, shine(x, .9, '#1b0f0d', '#3a231d', '#6b4639')); ring(x, .83, .885, 'rgba(0,0,0,.28)');
+  ring(x, .7, .79, shine(x, .79, '#33201b', '#583a31', '#85604f')); ring(x, .787, .793, 'rgba(255,255,255,.22)');
+  for (let i = 0; i < 8; i++) {                                         // deflectors
+    x.save(); x.rotate(i * TAU / 8 + .2); x.translate(.745 * R, 0); if (i % 2) x.rotate(Math.PI / 2);
+    x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 3 * dpr; x.shadowOffsetY = 1.5 * dpr;
+    x.beginPath(); x.moveTo(-.034 * R, 0); x.lineTo(0, -.013 * R); x.lineTo(.034 * R, 0); x.lineTo(0, .013 * R); x.closePath(); x.fillStyle = '#e9e4e1'; x.fill(); x.restore();
+  }
+  ring(x, .69, .703, '#0f0706');
+}
+function drawRotor(x) {
+  const ringCol = { r: '#c3202f', k: '#17131a', g: '#0d7a45' }, deep = { r: '#8f1521', k: '#0b090d', g: '#085731' };
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 ${Math.max(9, .066 * R)}px "Barlow Condensed",sans-serif`;
+  M.WHEEL.forEach((n, i) => {
+    const c = colour(n); slice(x, i * F, (i + 1) * F, .583, .692); x.fillStyle = ringCol[c]; x.fill(); slice(x, i * F, (i + 1) * F, .475, .583); x.fillStyle = deep[c]; x.fill();
+    x.save(); x.rotate((i + .5) * F + Math.PI / 2); x.fillStyle = '#fff'; x.fillText(n, 0, -.637 * R); x.restore();
+  });
+  x.strokeStyle = 'rgba(232,224,218,.75)'; x.lineWidth = Math.max(.8, .005 * R);
+  for (let i = 0; i < P; i++) { x.beginPath(); x.moveTo(Math.cos(i * F) * .475 * R, Math.sin(i * F) * .475 * R); x.lineTo(Math.cos(i * F) * .692 * R, Math.sin(i * F) * .692 * R); x.stroke(); }
+  ring(x, .58, .586, 'rgba(232,224,218,.75)'); ring(x, .462, .476, '#cfc7c2'); ring(x, 0, .463, '#1d1012');
+}
+function build() {
+  size = cv.clientWidth; if (!size) return;
+  dpr = Math.min(3, window.devicePixelRatio || 1); cv.width = cv.height = Math.round(size * dpr); R = size / 2; bowl = layer(drawBowl); rotor = layer(drawRotor); paint();
+}
+const mix = (a, b, k) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join()})`;
+function ballAt() {                                                     // angle, radius and height of the ball right now
+  if (!shot) return null;
+  if (phase === 'watch' || phase === 'bet' || phase === 'roll') return [shot.beta + shot.track.angle(t), .857, 0];
+  if (phase !== 'drop') return [rho + (shot.pocket + .5) * F, .528, 0];
+  const u = clamp((t - shot.tf) / D), s = 2.6 * (u ** 3 - 2 * u * u + u) + 3 * u * u - 2 * u ** 3;            // starts at rim speed, ends at rest in the pocket
+  const v = (u - .5) * 2, hop = u > .5 ? .36 * Math.abs(Math.sin(v * Math.PI * 3)) * (1 - v) ** 1.6 : .1 * Math.exp(-(((u - .34) / .05) ** 2));
+  return [rho + (shot.rim + path * s) * F, .528 + .329 * ((u < .5 ? 1 - (u / .5) ** 2 : 0) + hop * .6), hop];
+}
+function sphere(a, r, lift, ghost) {
+  const b = .034 * R, x = Math.cos(a) * r * R, y = Math.sin(a) * r * R;
+  if (ghost) { g.beginPath(); g.arc(x, y, b * 1.15, 0, TAU); g.fillStyle = 'rgba(124,192,255,.3)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#7cc0ff'; g.stroke(); return; }
+  g.beginPath(); g.arc(x + b * (.25 + lift * 3), y + b * (.4 + lift * 5), b, 0, TAU); g.fillStyle = 'rgba(0,0,0,.45)'; g.fill();
+  const s = g.createRadialGradient(x - b * .35, y - b * .4, b * .1, x, y, b); s.addColorStop(0, '#fff'); s.addColorStop(.6, '#efe9e4'); s.addColorStop(1, '#a89f99');
+  g.beginPath(); g.arc(x, y, b * (1 + lift * .35), 0, TAU); g.fillStyle = s; g.fill();
+}
+function tag(text, a) {                                                 // name tag above or below a ball, never on top of it
+  g.font = '600 14px Barlow,sans-serif'; const w = g.measureText(text).width + 14, bx = Math.cos(a) * .857 * R, by = Math.sin(a) * .857 * R;
+  const x = clamp(bx, -R + w / 2 + 2, R - w / 2 - 2), y = by + (by < 0 ? 1 : -1) * (.034 * R + 20);
+  g.beginPath(); g.roundRect(x - w / 2, y - 13, w, 26, 6); g.fillStyle = 'rgba(20,8,12,.88)'; g.fill(); g.fillStyle = '#fff'; g.fillText(text, x, y + 1);
+}
+function paint() {
+  if (!bowl) return;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(bowl, 0, 0); g.setTransform(dpr, 0, 0, dpr, dpr * R, dpr * R);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.save(); g.rotate(rho); g.drawImage(rotor, -R, -R, size, size);
+  const landed = shot && (phase === 'idle' || phase === 'settle');
+  parts.forEach((p, i) => {
+    const a = p.from * F, b = a + p.size * F, k = probs ? clamp((probs[i] * P / p.size - 1.02) / .4) : 0;
+    slice(g, a + .012, b - .012, .16, .455); g.fillStyle = mix([58, 38, 42], [47, 134, 234], k); g.fill();
+    if (landed && M.inPart(shot.pocket, p)) { g.lineWidth = Math.max(3, .018 * R); g.strokeStyle = '#fff'; g.stroke(); }
+    g.beginPath(); g.moveTo(Math.cos(a) * .47 * R, Math.sin(a) * .47 * R); g.lineTo(Math.cos(a) * .7 * R, Math.sin(a) * .7 * R); g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, .012 * R); g.stroke();
+  });
+  g.restore();
+  parts.forEach((p, i) => {                                             // labels orbit with the rotor but stay upright
+    const a = rho + (p.from + p.size / 2) * F, x = Math.cos(a) * .325 * R, y = Math.sin(a) * .325 * R, big = clamp(.115 * R, 17, 30);
+    g.fillStyle = '#fff'; g.font = `600 ${clamp(.07 * R, 13, 17)}px "Barlow Condensed",sans-serif`; g.fillText('Teil ' + (i + 1), x, probs ? y - big * .52 : y);
+    if (probs) { g.font = `700 ${big}px "Barlow Condensed",sans-serif`; g.fillText(fmt(probs[i] * 100) + ' %', x, y + big * .42); }
+  });
+  ring(g, 0, .15, shine(g, .15, '#fff', '#b9b2ae', '#625a57')); ring(g, 0, .085, shine(g, .085, '#6b625e', '#d8d2ce', '#fff'));
+  const b = ballAt(); if (!b) return;
+  if (phase === 'watch' || phase === 'roll') {                          // motion trail
+    const len = Math.min(1.5, (b[0] - shot.beta - shot.track.angle(Math.max(0, t - .02))) / .02 * pace() * .045);
+    g.lineWidth = .05 * R; for (let k = 0; k < 8; k++) { g.beginPath(); g.arc(0, 0, b[1] * R, b[0] - len * (k + 1) / 8, b[0] - len * k / 8); g.strokeStyle = `rgba(255,255,255,${.3 * (1 - k / 8)})`; g.stroke(); }
+  }
+  const d = S.cfg.delay, showVideo = d > 0 && t >= d && (phase === 'watch' || phase === 'bet');
+  if (showVideo) sphere(shot.beta + shot.track.angle(t - d), .857, 0, true);
+  sphere(...b);
+  if (phase === 'bet' && showVideo) { const v = shot.beta + shot.track.angle(t - d); tag('Ball im Video', v); if (Math.cos(v - b[0]) < .6) tag('echter Ball', b[0]); }
+}
+
+/* ---------- one round ---------- */
+const stopAt = () => clamp(S.cfg.close - S.cfg.react, 0, shot.tf);
+const pace = () => S.real || phase === 'drop' ? 1 : phase === 'roll' ? 1 + 2 * clamp((shot.tf - t - .4) / 2.5) : 3;
+let raf = 0, last = 0;
+function run() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } }
+function tick(now) {
+  const dt = Math.min(.05, Math.max(0, now - last) / 1000); last = now; raf = 0;
+  if (phase === 'wait' || phase === 'idle') return;
+  if (phase === 'settle') { rho -= spinDown * dt; spinDown *= Math.exp(-1.6 * dt); if (spinDown < .03) phase = 'idle'; }
+  else {
+    t += dt * pace();
+    if (phase === 'watch' && t >= stopAt()) { t = stopAt(); rho = shot.rho - shot.rotor(t); askBet(); }
+    else if (phase === 'roll' && t >= shot.tf) phase = 'drop';
+    else if (phase === 'drop' && t >= shot.tf + D) { t = shot.tf + D; rho = shot.rho - shot.rotor(t); finish(); }
+    if (phase !== 'settle') rho = shot.rho - shot.rotor(t);
+  }
+  head(); paint(); if (phase !== 'idle' && phase !== 'bet') run();
+}
+const head = () => { $('head').style.left = clamp(t / 20) * 100 + '%'; };
+const say = (a, b) => { $('say').firstElementChild.textContent = a; $('say').lastElementChild.textContent = b; };
+const hasEdge = () => probs.some((p, i) => M.value(p, parts[i]) > 1);
+const why = () => { const top = probs.indexOf(Math.max(...probs)); return top === lead ? '' : `Teil ${top + 1} ist wahrscheinlicher, kostet mit ${parts[top].size} Zahlen aber mehr. `; };
+const busy = on => ['presets', 'stakes', 'counts'].forEach(i => { $(i).disabled = on; });
+function aim(z) {                                                       // throw a ball and line it up with the wheel on screen
+  shot = M.throwBall(S.cfg, z); shot.rho = rho; shot.beta = rho + shot.start * F; pick = lead = probs = null; t = 0;
+  path = M.mod(shot.pocket + .5 - shot.rim, P); if (path < 12) path += P; D = 2.6 * path * F / (M.WC + shot.rot2);
+}
+async function launch() {
+  if (phase !== 'idle' && phase !== 'settle') return;
+  phase = 'wait'; $('go').disabled = true; busy(true); series = await learn(S.cfg);
+  aim(dice); phase = 'watch'; $('go').textContent = 'Der Bot misst'; rows();
+  say('Der Bot misst', S.cfg.delay ? `Sein Video hinkt ${fmt(S.cfg.delay, S.cfg.delay % 1 ? 1 : 0)} s hinterher.` : 'Er sieht den Ball ohne Verzögerung.');
+  if (calm.matches) { t = stopAt(); rho = shot.rho - shot.rotor(t); askBet(); head(); paint(); } else run();
+}
+function askBet() {
+  phase = 'bet'; probs = M.chances(shot.guess, series, parts); lead = hasEdge() ? M.best(probs, parts) : null;
+  if (lead !== null) say(`Der Bot tippt auf Teil ${lead + 1}: ${pct(probs[lead], 1)}`, (why() || 'Ab dem Strich im Balken lohnt es sich. ') + 'Tippe im Rad oder in der Liste auf ein Teil.');
+  else say('Der Bot sieht keinen Vorteil', (M.viewTime(S.cfg) < .3 ? 'Für ihn blieb kein Video übrig.' : 'Sein Video reicht nicht für eine brauchbare Vorhersage.') + ' Du kannst trotzdem setzen, das ist dann reines Raten.');
+  $('go').disabled = false; $('go').textContent = 'Ohne Einsatz weiter'; rows();
+}
+function bet(i) {
+  if (phase !== 'bet') return;
+  pick = i; const cost = i === null ? 0 : parts[i].size * S.stake; S.money -= cost;
+  say('Nichts geht mehr', i === null ? 'Diese Runde läuft ohne Einsatz.' : `${fmt(cost)} Chips liegen auf Teil ${i + 1}.`);
+  phase = 'roll'; $('go').textContent = 'Überspringen'; rows(); cash();
+  if (calm.matches) skip(); else run();
+}
+function skip() { t = shot.tf + D; rho = shot.rho - shot.rotor(t); finish(); head(); paint(); if (!calm.matches) run(); }
+function outcome() { const n = M.WHEEL[shot.pocket]; return [`${n} ${colourName[colour(n)]}, Teil ${parts.findIndex(p => M.inPart(shot.pocket, p)) + 1}`, n]; }
+function finish() {
+  const [text, n] = outcome(), hit = pick !== null && M.inPart(shot.pocket, parts[pick]);
+  if (pick !== null) { S.bets++; if (hit) { S.hits++; S.money += 36 * S.stake; } }
+  S.log = [{ n, hit }, ...S.log].slice(0, 8);
+  say(text, pick === null ? (lead === null ? 'Der Bot hatte keinen Tipp.' : `Der Bot hatte auf Teil ${lead + 1} getippt.`)
+    : hit ? `Getroffen: ${fmt((36 - parts[pick].size) * S.stake)} Chips Gewinn.` : `Daneben: ${fmt(parts[pick].size * S.stake)} Chips weg.`);
+  spinDown = shot.rot2; phase = calm.matches ? 'idle' : 'settle'; busy(false); $('go').disabled = false; $('go').textContent = 'Ball einwerfen'; rows(); cash(); save();
+}
+function sample(seed) {                                                 // example throw, shown finished, so the page never starts empty
+  aim(M.rng(seed)); probs = M.chances(shot.guess, series, parts); lead = hasEdge() ? M.best(probs, parts) : null; phase = 'idle';
+  say('Beispielwurf: ' + outcome()[0], lead === null ? 'Der Bot sah keinen Vorteil. Alle Zahlen sind für ihn gleich wahrscheinlich.' : `Der Bot hatte auf Teil ${lead + 1} getippt, mit ${pct(probs[lead], 1)}. ${why()}Jetzt bist du dran.`);
+  rows(); head(); paint();
+}
+
+/* ---------- panel ---------- */
+function rows() {
+  const box = $('parts'); if (box.children.length !== parts.length) {
+    box.innerHTML = parts.map((p, i) => `<button class="part" id="part${i}"><b>Teil ${i + 1}</b><span class="nums">${p.nums.map(n => `<i class="${colour(n)}">${n}</i>`).join('')}</span><strong></strong><span class="bar"><i></i><u></u></span></button>`).join('');
+    [...box.children].forEach((b, i) => b.addEventListener('click', () => bet(i)));
+  }
+  const landed = shot && (phase === 'idle' || phase === 'settle');
+  [...box.children].forEach((b, i) => {
+    const p = parts[i], v = probs ? pct(probs[i], 1) : '';
+    b.disabled = phase !== 'bet' || p.size * S.stake > S.money; b.className = 'part' + (pick === i ? ' pick' : '') + (landed && M.inPart(shot.pocket, p) ? ' won' : '');
+    b.querySelector('strong').textContent = v || '…'; b.querySelector('.bar i').style.width = (probs ? clamp(probs[i] / .4) * 100 : 0) + '%'; b.querySelector('u').style.left = p.size / 36 / .4 * 100 + '%';
+    b.setAttribute('aria-label', `Teil ${i + 1}, Zahlen ${p.nums.join(' ')}${v ? ', ' + v : ''}, Einsatz ${p.size * S.stake} Chips`);
+  });
+  cv.setAttribute('aria-label', 'Roulette-Rad in ' + parts.length + ' Teilen' + (landed ? ', Ball liegt auf ' + outcome()[0] : ''));
+}
+function cash() {
+  $('money').textContent = fmt(S.money); $('log').innerHTML = S.log.map(x => `<li><i class="${colour(+x.n)}${x.hit ? ' hit' : ''}">${+x.n}</i></li>`).join('');
+  $('own').textContent = S.bets ? `${S.hits} von ${S.bets} Einsätzen getroffen` : 'Noch kein Einsatz';
+  if (S.money < 6 * S.stake && phase !== 'roll') $('own').textContent = 'Zu wenig Chips für diesen Einsatz';
+}
+function strip() {
+  const c = S.cfg, view = M.viewTime(c), react = Math.min(c.react, c.close), wait = Math.max(0, c.close - react - view), rest = 20 - c.close, sec = x => fmt(x, x % 1 ? 1 : 0) + '\u00a0s';
+  const w = [wait, view, react, rest]; document.querySelectorAll('.time > i').forEach((e, i) => { e.style.width = `calc(${w[i] / 20 * 100}% - ${w[i] ? 2 : 0}px)`; e.hidden = !w[i]; });
+  $('key').innerHTML = [['d', 'Video-Verzögerung', wait], ['m', 'Bot misst', view], ['s', 'Rechnen und Setzen', react], ['z', 'Wetten zu', rest]].map(([k, n, x]) => `<li><i class="${k}"></i>${n} <b>${sec(x)}</b></li>`).join('');
+}
+function radios(id, list, get, set) {
+  $(id).querySelector('div').innerHTML = list.map(([v, l]) => `<label><input type="radio" name="${id}" id="${id}-${v}" value="${v}">${l}</label>`).join('');
+  $(id).addEventListener('change', e => { set(e.target.value); save(); }); return () => $(id).querySelectorAll('input').forEach(e => { e.checked = e.value === String(get()); });
+}
+const sync = [
+  radios('presets', Object.entries(PRESETS).map(([k, p]) => [k, p.name]), () => S.preset, k => { S.preset = k; S.cfg = { ...PRESETS[k].cfg }; condition(); }),
+  radios('stakes', [1, 5, 10, 25].map(x => [x, x]), () => S.stake, v => { S.stake = +v; rows(); cash(); }),
+  radios('counts', [[5, '5'], [6, '6']], () => S.n, v => { S.n = +v; parts = M.makeParts(S.n); sample(242); evaluate(); compare(); }),
+  radios('spins', [100, 1000, 10000].map(x => [x, fmt(x)]), () => S.spins, v => { S.spins = +v; recount(); }),
+];
+
+/* ---------- many spins ---------- */
+let res = null, evalSeed = 27, ticket = 0;
+function evaluate() {
+  const N = S.spins, z = M.rng(evalSeed), K = 100, bot = [0], guess = [0], n = parts.length, tally = { bot: [0, 0], guess: [0, 0] }; let b = 0, r = 0;
+  for (let i = 1; i <= N; i++) {                                        // full physics for every spin on the curve
+    const w = M.throwBall(S.cfg, z), a = series.length ? M.best(M.chances(w.guess, series, parts), parts) : Math.floor(z.u() * n), c = Math.floor(z.u() * n);
+    const ha = M.inPart(w.pocket, parts[a]), hc = M.inPart(w.pocket, parts[c]);
+    b += (ha ? 36 : 0) - parts[a].size; r += (hc ? 36 : 0) - parts[c].size; tally.bot[0] += ha; tally.bot[1] += parts[a].size; tally.guess[0] += hc; tally.guess[1] += parts[c].size;
+    if (i % (N / K) === 0) { bot.push(b); guess.push(r); }
+  }
+  const crowd = pl => {                                                 // 200 more players, drawn from the learned odds
+    const cols = Array.from({ length: K + 1 }, () => new Float64Array(200));
+    for (let j = 0; j < 200; j++) for (let i = 1, m = 0; i <= N; i++) { const [p, s] = pl[Math.floor(z.u() * pl.length)]; m += (z.u() < p ? 36 : 0) - s; if (i % (N / K) === 0) cols[i / (N / K)][j] = m; }
+    return { up: cols[K].filter(x => x > 0).length, band: cols.map(c => { c.sort(); return [c[10], c[189]]; }) };
+  };
+  const cb = crowd(M.plan(series, parts)), cg = crowd(M.plan([], parts));
+  res = { N, K, bot, guess, band: cb.band };
+  $('evalTitle').textContent = `${S.preset === 'own' ? 'Deine Einstellung' : PRESETS[S.preset].name}: ${fmt(N)} Spins ${b < 0 ? 'kosten den Bot' : 'bringen dem Bot'} ${fmt(Math.abs(b))} Chips`;
+  $('evalSub').textContent = series.length ? 'Der Bot setzt jedes Mal 1 Chip auf jede Zahl seines besten Teils. Beim Raten ist es irgendein Teil.' : 'Der Bot hat hier keine brauchbare Vorhersage. Er setzt wie beim Raten 1 Chip auf jede Zahl irgendeines Teils.';
+  const pc = x => pct(x, 1);
+  $('sum').tBodies[0].innerHTML = [['Treffer', pc(tally.bot[0] / N), pc(tally.guess[0] / N)], ['Nötig zum Ausgleich', pc(tally.bot[1] / N / 36), pc(tally.guess[1] / N / 36)], ['Ergebnis in Chips', signed(b), signed(r)], ['Von 200 Spielern im Plus', cb.up, cg.up]].map(x => `<tr><th scope="row">${x[0]}</th><td>${x[1]}</td><td>${x[2]}</td></tr>`).join('');
+  $('luck').textContent = cg.up >= 20 ? `Auch beim reinen Raten sind ${cg.up} von 200 Spielern im Plus. Ein guter Lauf beweist also noch nichts.` : `Beim reinen Raten sind nur noch ${cg.up} von 200 Spielern im Plus. Je mehr Spins, desto sicherer der Verlust.`;
+  $('steps').innerHTML = '<thead><tr><th>Spins</th><th>Bot</th><th>Raten</th><th>9 von 10 Bot-Spielern</th></tr></thead><tbody>' + Array.from({ length: 10 }, (_, i) => (i + 1) * K / 10).map(k => `<tr><th scope="row">${fmt(k * N / K)}</th><td>${signed(bot[k])}</td><td>${signed(guess[k])}</td><td>${signed(cb.band[k][0])} bis ${signed(cb.band[k][1])}</td></tr>`).join('') + '</tbody>';
+  chart();
+}
+const recount = () => { if (S.spins < 10000) evaluate(); else { $('evalTitle').textContent = 'Wird berechnet'; setTimeout(evaluate, 40); } };
+let scale = null;
+function chart() {
+  const svg = $('chart'), W = svg.clientWidth; if (!W || !res) return;
+  const H = W < 520 ? 260 : 320, l = 58, r = 54, top = 10, bot = 28; svg.style.height = H + 'px'; svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const all = [...res.bot, ...res.guess, ...res.band.flat(), 0], lo = Math.min(...all), hi = Math.max(...all), raw = (hi - lo) / 4 || 1, mag = 10 ** Math.floor(Math.log10(raw)), step = Math.max(1, [1, 2, 5, 10].find(x => x * mag >= raw) * mag);
+  const y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step, X = k => l + k / res.K * (W - l - r), Y = v => top + (y1 - v) / (y1 - y0) * (H - top - bot);
+  const line = a => a.map((v, k) => `${k ? 'L' : 'M'}${X(k).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  let o = ''; for (let v = y0; v <= y1 + 1e-9; v += step) o += `<path d="M${l} ${Y(v)}H${W - r}" stroke="var(${v === 0 ? '--axis' : '--line'})" stroke-width="${v === 0 ? 1.5 : 1}"/><text x="${l - 8}" y="${Y(v) + 4}" text-anchor="end">${signed(v)}</text>`;
+  for (const k of W < 520 ? [0, 50, 100] : [0, 25, 50, 75, 100]) o += `<text x="${X(k)}" y="${H - 6}" text-anchor="${k ? 'middle' : 'start'}">${fmt(k * res.N / 100)}${k === 100 && W >= 520 ? ' Spins' : ''}</text>`;
+  o += `<path d="${line(res.band.map(b => b[1]))}${res.band.map((b, k) => [b[0], k]).reverse().map(([v, k]) => `L${X(k).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}Z" fill="var(--blue)" opacity=".13"/>`;
+  const e = [Y(res.bot.at(-1)), Y(res.guess.at(-1))];
+  o += `<path d="${line(res.guess)}" fill="none" stroke="var(--grey)" stroke-width="2" stroke-linejoin="round"/><path d="${line(res.bot)}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  o += `<circle cx="${X(res.K)}" cy="${e[1]}" r="4.5" fill="var(--grey)" stroke="var(--bg)" stroke-width="2"/><circle cx="${X(res.K)}" cy="${e[0]}" r="4.5" fill="var(--blue)" stroke="var(--bg)" stroke-width="2"/>`;
+  if (Math.abs(e[0] - e[1]) > 17) o += `<text class="end" x="${W - r + 10}" y="${e[0] + 4}">Bot</text><text class="end" x="${W - r + 10}" y="${e[1] + 4}">Raten</text>`;
+  svg.innerHTML = o + '<g id="cross"></g>'; scale = { X, Y, W, l, r, top, H, bot }; svg.setAttribute('aria-label', `Kurve über ${fmt(res.N)} Spins. Bot am Ende ${signed(res.bot.at(-1))}, Raten ${signed(res.guess.at(-1))} Chips.`); $('tip').hidden = true; at = null;
+}
+let at = null;
+function point(k) {
+  const tip = $('tip'); if (k === null || !scale) { tip.hidden = true; at = null; const c = $('cross'); if (c) c.innerHTML = ''; return; }
+  at = clamp(k, 0, res.K); const { X, Y, W, H, top, bot } = scale, x = X(at);
+  $('cross').innerHTML = `<path d="M${x} ${top}V${H - bot}" stroke="var(--ink2)"/><circle cx="${x}" cy="${Y(res.guess[at])}" r="4.5" fill="var(--grey)" stroke="var(--bg)" stroke-width="2"/><circle cx="${x}" cy="${Y(res.bot[at])}" r="4.5" fill="var(--blue)" stroke="var(--bg)" stroke-width="2"/>`;
+  tip.innerHTML = `nach ${fmt(at * res.N / res.K)} Spins<br><i style="background:#5aa5f2"></i><b>${signed(res.bot[at]) || 0}</b> Bot<br><i style="background:#a3989c"></i><b>${signed(res.guess[at]) || 0}</b> Raten<br><b>${signed(res.band[at][0])} bis ${signed(res.band[at][1])}</b><br>9 von 10 Bot-Spielern`; tip.hidden = false;
+  tip.style.left = clamp(x > W / 2 ? x - tip.offsetWidth - 14 : x + 14, 0, W - tip.offsetWidth) + 'px';
+}
+
+/* ---------- comparison ---------- */
+async function compare() {
+  const my = ++ticket, list = [...COMPARE]; if (S.preset === 'own') list.push(['Eigene Werte', S.cfg]);
+  const vals = []; for (const [name, c] of list) { vals.push([name, M.edge(M.plan(await learn(c), parts)), name === 'Eigene Werte']); if (my !== ticket) return; }
+  const hi = Math.max(24, ...vals.map(v => v[1] * 1.25)), lo = -.42 * hi, x = v => (v - lo) / (hi - lo) * 100;
+  $('bars').innerHTML = vals.map(([name, v, own]) => `<div class="b${own ? ' own' : ''}"><span>${name}</span><div class="t"><i class="${v > 0 ? 'up' : 'dn'}" style="left:${x(Math.min(0, v))}%;width:${Math.abs(v) / (hi - lo) * 100}%"></i><u style="left:${x(0)}%"></u><b style="${v > 0 ? `left:calc(${x(v)}% + 8px)` : `right:calc(${100 - x(v)}% + 8px)`}">${signed(v, 1)}</b></div></div>`).join('');
+}
+const unit = (v, s) => `${fmt(v, s[4] % 1 ? 1 : 0)}\u00a0${s[5]}`;
+function sliders() { SLIDERS.forEach(s => { $('s-' + s[0]).value = S.cfg[s[0]]; $('o-' + s[0]).textContent = unit(S.cfg[s[0]], s); }); $('s-guard').checked = S.cfg.guard; }
+
+async function condition() {                                            // everything that depends on the chosen setting
+  sync.forEach(f => f()); $('presetText').textContent = S.preset === 'own' ? 'Eigene Werte aus den Reglern weiter unten.' : PRESETS[S.preset].text;
+  sliders(); strip(); const c = S.cfg, s = await learn(c); if (c !== S.cfg) return;
+  series = s; if (phase === 'settle') phase = 'idle'; if (phase === 'idle') { sample(242); $('go').disabled = false; }
+  evaluate(); compare();
+}
+function start(d) {
+  let old = {}; try { old = JSON.parse(localStorage.getItem('roulette-sim')) || {}; } catch {}
+  const from = d && d.cfg ? d : old; S = { ...S, ...from, cfg: { ...S.cfg, ...from.cfg } }; if (!(S.preset in PRESETS)) S.preset = 'own'; parts = M.makeParts(S.n);
+  $('sliders').innerHTML = SLIDERS.map(s => `<label for="s-${s[0]}">${s[1]}<output id="o-${s[0]}"></output><input type="range" id="s-${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}"></label>`).join('') + '<label class="chk"><input type="checkbox" id="s-guard">Kessel mit Schutz: Tempo ändert sich nach dem Wettschluss zufällig</label>';
+  $('sliders').addEventListener('input', e => { const s = SLIDERS.find(x => 's-' + x[0] === e.target.id); if (s) $('o-' + s[0]).textContent = unit(+e.target.value, s); });
+  $('sliders').addEventListener('change', e => { if (!['idle', 'settle'].includes(phase)) { sliders(); return; } const k = e.target.id.slice(2); S.cfg = { ...S.cfg, [k]: k === 'guard' ? e.target.checked : +e.target.value }; S.preset = 'own'; save(); condition(); });
+  $('real').checked = S.real; $('real').addEventListener('change', e => { S.real = e.target.checked; save(); });
+  const partAt = e => {                                                 // which part of the wheel is under the pointer
+    const b = cv.getBoundingClientRect(), x = e.clientX - b.left - R, y = e.clientY - b.top - R, r = Math.hypot(x, y) / R;
+    return phase !== 'bet' || r < .15 || r > .7 ? -1 : parts.findIndex(p => M.inPart((Math.atan2(y, x) - rho) / F, p));
+  };
+  cv.addEventListener('click', e => { const i = partAt(e); if (i >= 0 && !$('part' + i).disabled) bet(i); });
+  cv.addEventListener('pointermove', e => { cv.style.cursor = partAt(e) >= 0 ? 'pointer' : ''; });
+  $('go').addEventListener('click', () => { if (phase === 'bet') bet(null); else if (phase === 'roll' || phase === 'drop') skip(); else launch(); });
+  $('reset').addEventListener('click', () => { if (phase === 'roll' || phase === 'drop') return; Object.assign(S, { money: 1000, log: [], bets: 0, hits: 0 }); rows(); cash(); save(); });
+  $('again').addEventListener('click', () => { evalSeed = (Math.random() * 1e9) | 0; recount(); });
+  const svg = $('chart'), near = e => { const b = svg.getBoundingClientRect(), { l, r, W } = scale; point(Math.round((e.clientX - b.left - l) / (W - l - r) * res.K)); };
+  svg.addEventListener('pointermove', e => scale && near(e)); svg.addEventListener('pointerdown', e => scale && near(e)); svg.addEventListener('pointerleave', () => point(null)); svg.addEventListener('blur', () => point(null));
+  svg.addEventListener('keydown', e => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { e.preventDefault(); point((at ?? res.K) + d); } });
+  rows(); cash(); condition(); build();
+  const wheelSize = new ResizeObserver(() => { if (cv.clientWidth !== size) build(); }), chartSize = new ResizeObserver(() => { if (!scale || svg.clientWidth !== scale.W) chart(); });
+  wheelSize.observe(cv); chartSize.observe(svg);
+  document.fonts?.load('700 20px "Barlow Condensed"').then(build, () => {});
+}
+window.claude?.hot?.snapshot?.(() => S);
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
