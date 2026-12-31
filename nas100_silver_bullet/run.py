@@ -118,7 +118,7 @@ def main():
                 if sc == "Basis" and x:
                     P(f"   Median Risiko {np.median([t['risiko_punkte'] for t in x]):.2f} Punkte")
                     for r in ("LONG", "SHORT"): P(f"   {r:<14} " + stats([t["pnl"] for t in x if t["richtung"] == r]))
-                    P("   ohne 5 beste   " + stats(sorted(t["pnl"] for t in x)[:-5]))
+                    P("   ohne 5 beste   " + stats(sorted(t["pnl"] for t in x)[:-5]).split(" | MaxDD")[0])
         P("\nBasis je Jahr")
         b = [t for t in tr if t["szenario"] == "Basis"]
         for y in sorted({t["datum"].year for t in b}):
